@@ -1,0 +1,15 @@
+package cn.chenyuanhang.labflow.mapper;
+import cn.chenyuanhang.labflow.entity.Booking; import org.apache.ibatis.annotations.*; import java.time.LocalDate; import java.util.List;
+@Mapper public interface BookingMapper {
+    String COLUMNS="b.id,b.equipment_id,e.name AS equipment_name,e.code AS equipment_code,b.booking_date,b.start_time,b.duration_minutes,ADDTIME(b.start_time,SEC_TO_TIME(b.duration_minutes*60)) AS end_time,b.purpose,u.display_name AS applicant,b.applicant_id,b.priority,b.status,b.note,DATE_FORMAT(b.created_at,'%Y-%m-%d %H:%i') AS created_at";
+    @Select("SELECT "+COLUMNS+" FROM booking b JOIN equipment e ON e.id=b.equipment_id JOIN sys_user u ON u.id=b.applicant_id WHERE (#{status} IS NULL OR b.status=#{status}) AND (#{date} IS NULL OR b.booking_date=#{date}) ORDER BY b.booking_date DESC,b.start_time LIMIT #{size} OFFSET #{offset}") List<Booking> findPage(@Param("status") String status,@Param("date") LocalDate date,@Param("size") int size,@Param("offset") int offset);
+    @Select("SELECT "+COLUMNS+" FROM booking b JOIN equipment e ON e.id=b.equipment_id JOIN sys_user u ON u.id=b.applicant_id WHERE b.equipment_id=#{equipmentId} AND b.booking_date=#{date} AND b.status IN ('待审核','已通过') ORDER BY b.start_time") List<Booking> findForSchedule(@Param("equipmentId") Long equipmentId,@Param("date") LocalDate date);
+    @Select("SELECT COUNT(*) FROM booking WHERE booking_date=#{date} AND status IN ('待审核','已通过')") int countByDate(LocalDate date);
+    @Select("SELECT COUNT(*) FROM booking WHERE status='待审核'") int countPending();
+    @Select("SELECT COUNT(*) FROM booking WHERE booking_date=#{date} AND status='冲突'") int countConflicts(LocalDate date);
+    @Select("SELECT "+COLUMNS+" FROM booking b JOIN equipment e ON e.id=b.equipment_id JOIN sys_user u ON u.id=b.applicant_id WHERE b.booking_date=#{date} AND b.status IN ('待审核','已通过') ORDER BY b.start_time LIMIT 5") List<Booking> findNextByDate(LocalDate date);
+    @Select("SELECT "+COLUMNS+" FROM booking b JOIN equipment e ON e.id=b.equipment_id JOIN sys_user u ON u.id=b.applicant_id WHERE b.status='待审核' ORDER BY CASE b.priority WHEN '高' THEN 1 WHEN '中' THEN 2 ELSE 3 END,b.created_at LIMIT 6") List<Booking> findPending();
+    @Insert("INSERT INTO booking(equipment_id,booking_date,start_time,duration_minutes,purpose,applicant_id,priority,status,note) VALUES(#{equipmentId},#{bookingDate},#{startTime},#{durationMinutes},#{purpose},#{applicantId},#{priority},'待审核',#{note})") @Options(useGeneratedKeys=true,keyProperty="id") int insert(Booking booking);
+    @Update("UPDATE booking SET status=#{status},note=#{note} WHERE id=#{id}") int updateStatus(@Param("id") Long id,@Param("status") String status,@Param("note") String note);
+    @Delete("DELETE FROM booking WHERE id=#{id} AND status='待审核'") int deletePending(Long id);
+}

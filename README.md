@@ -1,0 +1,39 @@
+# LabFlow 智能实验室排程台
+
+课程作业申报：**轨道 B（AI 辅助开发）**  
+作者：陈远航  
+学号：待填写  
+Git 仓库：待填写
+
+LabFlow 面向高校共享实验室，把设备预约、资源状态、冲突检测和可解释排程建议放进同一个工作台。系统根据目标设备、日期、时长、优先级和已有预约计算候选时段，返回评分、可用状态和原因。基础 CRUD 之外，智能能力直接服务于预约业务流程。
+
+## 技术栈
+
+- 后端：Java 17、Spring Boot 3.3.5、Spring MVC、MyBatis Spring Boot Starter、MySQL 8
+- 前端：原生 HTML、CSS、JavaScript，由 Spring Boot 托管静态资源
+- 数据库：`db/labflow.sql`，含建库、建表、索引、哈希账号、测试设备和预约数据
+
+## 运行
+
+1. 准备 JDK 17、Maven 3.9+、MySQL 8。
+2. 执行 `db/labflow.sql`。
+3. 设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`，或修改 `src/main/resources/application.yml`。
+4. 执行 `mvn spring-boot:run`，打开 `http://localhost:8080`。
+
+演示账号：`student / labflow123`。管理员账号：`teacher / labflow123`。
+
+## API
+
+- `POST /api/auth/login` 登录
+- `GET /api/dashboard?date=yyyy-MM-dd` 概览
+- `GET /api/equipment` 设备列表
+- `GET /api/bookings?status=&date=&page=&size=` 预约列表
+- `POST /api/bookings` 提交预约
+- `PUT /api/bookings/{id}/status` 管理员审批
+- `GET /api/suggestions?equipmentId=&date=&duration=&priority=` 获取排程建议
+
+## 目录
+
+`controller` 负责 REST 接口，`service` 负责预约校验、冲突检测和建议评分，`mapper` 负责 MyBatis 数据访问，`entity` 保存实体和响应模型，`common` 提供统一响应和异常处理，`src/main/resources/static` 保存前端工作台。
+
+按课程要求补充学号和公开仓库地址后，将源码、SQL 和 `docs/代码说明文档.docx` 一起提交。源码包不包含 `target` 等编译产物。
