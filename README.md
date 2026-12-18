@@ -5,7 +5,7 @@
 课程作业申报：**轨道 B（AI 辅助开发）**  
 作者：陈远航  
 学号：待填写  
-Git 仓库：<del>待填写</del> <span style="color: purple">https://github.com/liqiqi-1/zhinengxitongkaifaqimo</span>
+Git 仓库：~~待填写~~ **https://github.com/liqiqi-1/zhinengxitongkaifaqimo**
 
 LabFlow 面向高校共享实验室，把设备预约、资源状态、冲突检测和可解释排程建议放进同一个工作台。系统根据目标设备、日期、时长、优先级和已有预约计算候选时段，返回评分、可用状态和原因。基础 CRUD 之外，智能能力直接服务于预约业务流程。
 
