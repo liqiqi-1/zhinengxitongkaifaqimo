@@ -1,4 +1,6 @@
-# LabFlow 智能实验室排程台
+# zhinengxitongkaifaqimo
+
+## LabFlow 智能实验室排程台
 
 课程作业申报：**轨道 B（AI 辅助开发）**  
 作者：陈远航  
@@ -12,6 +14,15 @@ LabFlow 面向高校共享实验室，把设备预约、资源状态、冲突检
 - 后端：Java 17、Spring Boot 3.3.5、Spring MVC、MyBatis Spring Boot Starter、MySQL 8
 - 前端：原生 HTML、CSS、JavaScript，由 Spring Boot 托管静态资源
 - 数据库：`db/labflow.sql`，含建库、建表、索引、哈希账号、测试设备和预约数据
+
+## 质量复核
+
+- 同设备预约先锁定设备行再检查冲突，避免并发请求重复占用同一时段。
+- 审批只更新待审核申请，申请人只能撤销自己的待审核预约。
+- 后端校验营业时间、当天已过时段、优先级和目的字段长度。
+- 登录成功后轮换 HTTP 会话 ID，前端渲染接口文本前进行 HTML 转义。
+- 页面和 API 同源提供，不开放任意跨站会话请求。
+- `mvn clean test package` 包含预约和密码校验测试。
 
 ## 运行
 

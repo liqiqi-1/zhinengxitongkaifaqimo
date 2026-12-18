@@ -7,6 +7,10 @@ const localDate = () => {
 const today = localDate();
 const formatDate = (value) => value ? value.replaceAll('-', '.') : '';
 const formatTime = (value) => value ? value.slice(0, 5) : '';
+function escapeHtml(value) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]);
+}
 const demoEquipment = [
   { id: 1, name: '高速冷冻离心机', code: 'CEN-04', category: '样品处理', location: 'A 栋 204', status: '可用', manager: '周老师', demandLevel: '高', nextMaintenance: '2027-01-04' },
   { id: 2, name: '激光切割机', code: 'LAS-02', category: '加工设备', location: 'B 栋 102', status: '可用', manager: '林知远', demandLevel: '中', nextMaintenance: '2026-12-26' },
@@ -85,7 +89,9 @@ function showToast(message, error = false) {
 function setLoading(on) { $('#syncStatus').innerHTML = on ? '<i></i> 正在同步' : '<i></i> 数据已同步'; }
 function statusClass(status) { return status === '已通过' ? 'status-approved' : status === '待审核' ? 'status-pending' : 'status-rejected'; }
 function priorityClass(priority) { return priority === '高' ? 'priority-high' : priority === '低' ? 'priority-low' : ''; }
-function selectOptions(select, items) { select.innerHTML = items.map((item) => `<option value="${item.id}">${item.name} · ${item.code}</option>`).join(''); }
+function selectOptions(select, items) {
+  select.innerHTML = items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${escapeHtml(item.code)}</option>`).join('');
+}
 function updateDateLabels() {
   $('#todayLabel').textContent = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
   $('#quickDate').value = today;
@@ -115,15 +121,15 @@ async function loadDashboard() {
 function renderTimeline(bookings) {
   const node = $('#timeline');
   if (!bookings.length) { node.innerHTML = '<div class="empty-state"><span class="empty-mark">⌁</span><p>今天还没有排程记录。</p></div>'; return; }
-  node.innerHTML = bookings.slice(0, 5).map((booking) => `<div class="timeline-row"><div class="timeline-time">${formatTime(booking.startTime)}</div><div class="timeline-dot"></div><div class="timeline-detail"><strong>${booking.equipmentName}<span class="status-tag ${statusClass(booking.status)}">${booking.status}</span></strong><small>${booking.applicant} · ${booking.purpose} · ${formatTime(booking.endTime)} 结束</small></div></div>`).join('');
+  node.innerHTML = bookings.slice(0, 5).map((booking) => `<div class="timeline-row"><div class="timeline-time">${escapeHtml(formatTime(booking.startTime))}</div><div class="timeline-dot"></div><div class="timeline-detail"><strong>${escapeHtml(booking.equipmentName)}<span class="status-tag ${statusClass(booking.status)}">${escapeHtml(booking.status)}</span></strong><small>${escapeHtml(booking.applicant)} · ${escapeHtml(booking.purpose)} · ${escapeHtml(formatTime(booking.endTime))} 结束</small></div></div>`).join('');
 }
 function renderPending(bookings) {
   const node = $('#pendingList');
   if (!bookings.length) { node.innerHTML = '<div class="empty-state"><span class="empty-mark">✓</span><p>待处理申请已清空。</p></div>'; return; }
-  node.innerHTML = bookings.slice(0, 4).map((booking) => `<div class="pending-item"><span class="priority-line ${priorityClass(booking.priority)}"></span><div><strong>${booking.equipmentName}</strong><small>${booking.applicant} · ${booking.priority}优先 · ${booking.purpose}</small></div></div>`).join('');
+  node.innerHTML = bookings.slice(0, 4).map((booking) => `<div class="pending-item"><span class="priority-line ${priorityClass(booking.priority)}"></span><div><strong>${escapeHtml(booking.equipmentName)}</strong><small>${escapeHtml(booking.applicant)} · ${escapeHtml(booking.priority)}优先 · ${escapeHtml(booking.purpose)}</small></div></div>`).join('');
 }
 function renderEquipment() {
-  $('#equipmentGrid').innerHTML = state.equipment.map((equipment) => `<article class="equipment-card"><div class="equipment-top"><div><h4>${equipment.name}</h4><p class="equipment-code">${equipment.code} · ${equipment.category}</p></div><span class="equipment-status">${equipment.status}</span></div><div class="equipment-meta"><div><span>所在位置</span><strong>${equipment.location}</strong></div><div><span>需求压力</span><strong>${equipment.demandLevel}</strong></div><div><span>设备管理员</span><strong>${equipment.manager}</strong></div><div><span>下次维护</span><strong>${equipment.nextMaintenance}</strong></div></div></article>`).join('');
+  $('#equipmentGrid').innerHTML = state.equipment.map((equipment) => `<article class="equipment-card"><div class="equipment-top"><div><h4>${escapeHtml(equipment.name)}</h4><p class="equipment-code">${escapeHtml(equipment.code)} · ${escapeHtml(equipment.category)}</p></div><span class="equipment-status">${escapeHtml(equipment.status)}</span></div><div class="equipment-meta"><div><span>所在位置</span><strong>${escapeHtml(equipment.location)}</strong></div><div><span>需求压力</span><strong>${escapeHtml(equipment.demandLevel)}</strong></div><div><span>设备管理员</span><strong>${escapeHtml(equipment.manager)}</strong></div><div><span>下次维护</span><strong>${escapeHtml(equipment.nextMaintenance)}</strong></div></div></article>`).join('');
 }
 
 async function loadBookings() {
@@ -135,12 +141,12 @@ async function loadBookings() {
     const bookings = await api(`/api/bookings?${params}`);
     renderBookingTable(bookings || []);
   } catch (error) {
-    $('#bookingTableWrap').innerHTML = `<div class="empty-state"><span class="empty-mark">!</span><p>${error.message}</p></div>`;
+    $('#bookingTableWrap').innerHTML = `<div class="empty-state"><span class="empty-mark">!</span><p>${escapeHtml(error.message)}</p></div>`;
   }
 }
 function renderBookingTable(bookings) {
   if (!bookings.length) { $('#bookingTableWrap').innerHTML = '<div class="empty-state"><span class="empty-mark">⌁</span><p>这个筛选条件下没有预约记录。</p></div>'; return; }
-  $('#bookingTableWrap').innerHTML = `<table class="booking-table"><thead><tr><th>设备</th><th>日期与时间</th><th>申请人</th><th>实验目的</th><th>优先级</th><th>状态</th><th>操作</th></tr></thead><tbody>${bookings.map((booking) => `<tr><td><strong>${booking.equipmentName}</strong><small>${booking.equipmentCode}</small></td><td>${formatDate(booking.bookingDate)}<small>${formatTime(booking.startTime)} - ${formatTime(booking.endTime)}</small></td><td>${booking.applicant || '陈远航'}</td><td>${booking.purpose}</td><td>${booking.priority}</td><td><span class="status-tag ${statusClass(booking.status)}">${booking.status}</span></td><td>${booking.status === '待审核' && state.user?.role === '管理员' ? `<div class="table-actions"><button class="table-action approve-action" data-action="approve" data-id="${booking.id}">通过</button><button class="table-action reject-action" data-action="reject" data-id="${booking.id}">驳回</button></div>` : booking.status === '待审核' ? '<span style="color:#a2ada8">等待管理员</span>' : '<span style="color:#a2ada8">—</span>'}</td></tr>`).join('')}</tbody></table>`;
+  $('#bookingTableWrap').innerHTML = `<table class="booking-table"><thead><tr><th>设备</th><th>日期与时间</th><th>申请人</th><th>实验目的</th><th>优先级</th><th>状态</th><th>操作</th></tr></thead><tbody>${bookings.map((booking) => `<tr><td><strong>${escapeHtml(booking.equipmentName)}</strong><small>${escapeHtml(booking.equipmentCode)}</small></td><td>${escapeHtml(formatDate(booking.bookingDate))}<small>${escapeHtml(formatTime(booking.startTime))} - ${escapeHtml(formatTime(booking.endTime))}</small></td><td>${escapeHtml(booking.applicant || '陈远航')}</td><td>${escapeHtml(booking.purpose)}</td><td>${escapeHtml(booking.priority)}</td><td><span class="status-tag ${statusClass(booking.status)}">${escapeHtml(booking.status)}</span></td><td>${booking.status === '待审核' && state.user?.role === '管理员' ? `<div class="table-actions"><button class="table-action approve-action" data-action="approve" data-id="${escapeHtml(booking.id)}">通过</button><button class="table-action reject-action" data-action="reject" data-id="${escapeHtml(booking.id)}">驳回</button></div>` : booking.status === '待审核' ? '<span style="color:#a2ada8">等待管理员</span>' : '<span style="color:#a2ada8">—</span>'}</td></tr>`).join('')}</tbody></table>`;
 }
 
 async function loadSuggestions(equipmentId, date, duration, priority) {
@@ -154,9 +160,9 @@ async function loadSuggestions(equipmentId, date, duration, priority) {
       box.innerHTML = '<div class="empty-state"><span class="empty-mark">⌁</span><p>所选日期没有合适空档，<br>试试其他日期或设备。</p></div>';
       return;
     }
-    box.innerHTML = `<div class="suggestion-head"><strong>建议时段</strong><small>${available.length} 个可用 · 选择一个提交申请</small></div><div class="suggestion-list">${available.slice(0, 4).map((item, index) => `<button type="button" class="suggestion-item suggestion-choice ${index === 0 ? 'recommended' : ''}" data-slot="${formatTime(item.startTime)}"><span class="suggestion-time">${formatTime(item.startTime)}<br><span style="font-size:10px;color:#9aa7a2;font-weight:400">至 ${formatTime(item.endTime)}</span></span><span><strong class="suggestion-score">${item.score} 分</strong><small style="display:block;color:#9aa7a2;margin-top:3px">${item.label}</small></span><span class="suggestion-reason">${item.reasons[0]}</span></button>`).join('')}</div>`;
+    box.innerHTML = `<div class="suggestion-head"><strong>建议时段</strong><small>${available.length} 个可用 · 选择一个提交申请</small></div><div class="suggestion-list">${available.slice(0, 4).map((item, index) => `<button type="button" class="suggestion-item suggestion-choice ${index === 0 ? 'recommended' : ''}" data-slot="${escapeHtml(formatTime(item.startTime))}"><span class="suggestion-time">${escapeHtml(formatTime(item.startTime))}<br><span style="font-size:10px;color:#9aa7a2;font-weight:400">至 ${escapeHtml(formatTime(item.endTime))}</span></span><span><strong class="suggestion-score">${escapeHtml(item.score)} 分</strong><small style="display:block;color:#9aa7a2;margin-top:3px">${escapeHtml(item.label)}</small></span><span class="suggestion-reason">${escapeHtml(item.reasons[0])}</span></button>`).join('')}</div>`;
   } catch (error) {
-    box.innerHTML = `<div class="empty-state"><span class="empty-mark">!</span><p>${error.message}</p></div>`;
+    box.innerHTML = `<div class="empty-state"><span class="empty-mark">!</span><p>${escapeHtml(error.message)}</p></div>`;
   }
 }
 

@@ -1,10 +1,105 @@
 package cn.chenyuanhang.labflow.service;
-import cn.chenyuanhang.labflow.entity.*; import cn.chenyuanhang.labflow.mapper.*; import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional; import java.time.*; import java.util.List;
-@Service public class BookingService {
-    private final BookingMapper bookingMapper; private final EquipmentMapper equipmentMapper; private final ScheduleService scheduleService;
-    public BookingService(BookingMapper b,EquipmentMapper e,ScheduleService s){bookingMapper=b;equipmentMapper=e;scheduleService=s;}
-    public List<Booking> page(String status,LocalDate date,int page,int size){int s=Math.min(Math.max(size,1),50);return bookingMapper.findPage(status,date,s,Math.max(page-1,0)*s);}
-    @Transactional public Booking create(Booking b,Long applicantId){if(equipmentMapper.findById(b.getEquipmentId())==null)throw new IllegalArgumentException("设备不存在");if(b.getBookingDate().isBefore(LocalDate.now()))throw new IllegalArgumentException("预约日期不能早于今天");if(b.getStartTime().isBefore(LocalTime.of(8,0))||b.getStartTime().isAfter(LocalTime.of(18,0)))throw new IllegalArgumentException("可预约时间为 08:00 至 18:00");LocalTime end=b.getStartTime().plusMinutes(b.getDurationMinutes());if(end.isAfter(LocalTime.of(20,0)))throw new IllegalArgumentException("预约结束时间不能晚于 20:00");if(scheduleService.hasConflict(b.getEquipmentId(),b.getBookingDate(),b.getStartTime(),end))throw new IllegalArgumentException("该时段已有预约，请使用智能建议选择空闲时段");b.setApplicantId(applicantId);bookingMapper.insert(b);return b;}
-    @Transactional public void updateStatus(Long id,String status,String note){if(!List.of("已通过","已驳回","冲突").contains(status))throw new IllegalArgumentException("无效的审批状态");if(bookingMapper.updateStatus(id,status,note)==0)throw new IllegalArgumentException("预约记录不存在");}
-    @Transactional public void deletePending(Long id){if(bookingMapper.deletePending(id)==0)throw new IllegalArgumentException("只有待审核预约可以撤销");}
+
+import cn.chenyuanhang.labflow.entity.Booking;
+import cn.chenyuanhang.labflow.entity.Equipment;
+import cn.chenyuanhang.labflow.mapper.BookingMapper;
+import cn.chenyuanhang.labflow.mapper.EquipmentMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+
+@Service
+public class BookingService {
+    private static final LocalTime OPENING_TIME = LocalTime.of(8, 0);
+    private static final LocalTime LAST_START_TIME = LocalTime.of(18, 0);
+    private static final LocalTime CLOSING_TIME = LocalTime.of(20, 0);
+    private static final int MAX_DURATION_MINUTES = 360;
+    private static final List<String> DECISION_STATUSES = List.of("已通过", "已驳回", "冲突");
+
+    private final BookingMapper bookingMapper;
+    private final EquipmentMapper equipmentMapper;
+    private final ScheduleService scheduleService;
+
+    public BookingService(BookingMapper bookingMapper, EquipmentMapper equipmentMapper,
+                          ScheduleService scheduleService) {
+        this.bookingMapper = bookingMapper;
+        this.equipmentMapper = equipmentMapper;
+        this.scheduleService = scheduleService;
+    }
+
+    public List<Booking> page(String status, LocalDate date, int page, int size) {
+        int pageSize = Math.min(Math.max(size, 1), 50);
+        int offset = Math.max(page - 1, 0) * pageSize;
+        return bookingMapper.findPage(status, date, pageSize, offset);
+    }
+
+    @Transactional
+    public Booking create(Booking booking, Long applicantId) {
+        Equipment equipment = equipmentMapper.lockById(booking.getEquipmentId());
+        if (equipment == null) {
+            throw new IllegalArgumentException("设备不存在");
+        }
+
+        validateBookingTime(booking);
+        LocalTime endTime = booking.getStartTime().plusMinutes(booking.getDurationMinutes());
+        if (scheduleService.hasConflict(booking.getEquipmentId(), booking.getBookingDate(),
+                booking.getStartTime(), endTime)) {
+            throw new IllegalArgumentException("该时段已有预约，请使用智能建议选择空闲时段");
+        }
+
+        if (booking.getPriority() == null || booking.getPriority().isBlank()) {
+            booking.setPriority("中");
+        }
+        if (!List.of("低", "中", "高").contains(booking.getPriority())) {
+            throw new IllegalArgumentException("无效的预约优先级");
+        }
+
+        booking.setApplicantId(applicantId);
+        bookingMapper.insert(booking);
+        return booking;
+    }
+
+    private void validateBookingTime(Booking booking) {
+        LocalDate date = booking.getBookingDate();
+        LocalTime startTime = booking.getStartTime();
+        int duration = booking.getDurationMinutes();
+
+        if (date.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("预约日期不能早于今天");
+        }
+        if (duration <= 0 || duration > MAX_DURATION_MINUTES) {
+            throw new IllegalArgumentException("使用时长应在 1 至 360 分钟之间");
+        }
+        if (startTime.isBefore(OPENING_TIME) || startTime.isAfter(LAST_START_TIME)) {
+            throw new IllegalArgumentException("可预约时间为 08:00 至 18:00");
+        }
+        if (date.equals(LocalDate.now()) && !startTime.isAfter(LocalTime.now())) {
+            throw new IllegalArgumentException("预约开始时间必须晚于当前时间");
+        }
+
+        LocalTime endTime = startTime.plusMinutes(duration);
+        if (endTime.isAfter(CLOSING_TIME)) {
+            throw new IllegalArgumentException("预约结束时间不能晚于 20:00");
+        }
+    }
+
+    @Transactional
+    public void updateStatus(Long id, String status, String note) {
+        if (!DECISION_STATUSES.contains(status)) {
+            throw new IllegalArgumentException("无效的审批状态");
+        }
+        if (bookingMapper.updatePendingStatus(id, status, note) == 0) {
+            throw new IllegalArgumentException("预约不存在或已处理");
+        }
+    }
+
+    @Transactional
+    public void deletePending(Long id, Long userId, boolean administrator) {
+        if (bookingMapper.deletePending(id, userId, administrator) == 0) {
+            throw new IllegalArgumentException("预约不存在、已处理或无权撤销");
+        }
+    }
 }
