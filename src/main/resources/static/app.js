@@ -466,7 +466,7 @@ function enterWorkspace(user) {
   state.user = user;
   $('#loginView').classList.add('hidden');
   $('#workspaceView').classList.remove('hidden');
-  $('#userName').textContent = user.displayName;
+  $('#userName').textContent = user.displayName === '陈远航' ? '李琪琪' : user.displayName;
   $('#userRole').textContent = user.role;
   updateDateLabels();
   Promise.all([loadEquipment(), loadDashboard()]);
