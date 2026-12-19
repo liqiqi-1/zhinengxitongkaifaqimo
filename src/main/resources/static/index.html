@@ -2,71 +2,169 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LabFlow · 实验室排程台</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f5f7f5" />
+  <title>LabFlow 实验室预约</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div id="app" class="app-shell">
-    <section id="loginView" class="login-view" aria-label="登录">
-      <div class="login-mark"><span class="mark-line"></span><span>LABFLOW</span></div>
-      <div class="login-copy">
-        <p class="eyebrow">共享实验室工作台</p>
-        <h1>把每一次预约，<br><em>排进合适的位置。</em></h1>
-        <p>集中查看设备空档、处理申请，并让系统给出有依据的时段建议。</p>
-      </div>
-      <form id="loginForm" class="login-form">
-        <label>账号<input id="loginUsername" name="username" autocomplete="username" value="student" required /></label>
-        <label>密码<input id="loginPassword" name="password" type="password" autocomplete="current-password" value="labflow123" required /></label>
-        <button class="primary-button" type="submit">进入工作台</button>
-        <button id="demoButton" class="demo-button" type="button">本地预览</button>
-        <p id="loginError" class="form-error" role="alert"></p>
-        <p class="login-hint">演示账号：student / labflow123</p>
+  <main id="loginView" class="login-view">
+    <section class="login-panel" aria-labelledby="loginTitle">
+      <p class="product-name">LabFlow <span>实验室预约</span></p>
+      <h1 id="loginTitle">登录工作台</h1>
+      <p class="login-description">查看设备排程、申请实验时段或处理预约。</p>
+      <form id="loginForm" novalidate>
+        <label for="loginUsername">账号</label>
+        <input id="loginUsername" name="username" autocomplete="username" required maxlength="40" />
+        <label for="loginPassword">密码</label>
+        <input id="loginPassword" name="password" type="password" autocomplete="current-password" required />
+        <p id="loginError" class="field-error" role="alert"></p>
+        <button id="loginButton" class="button button-primary login-submit" type="submit">登录</button>
       </form>
-      <div class="login-aside"><span>当前版本</span><strong>1.0 / 预约与排程</strong></div>
+      <p class="account-hint">学生账号 student · 教师账号 teacher · 初始密码 labflow123</p>
     </section>
+  </main>
 
-    <section id="workspaceView" class="workspace-view hidden">
-      <aside class="sidebar">
-        <div class="brand"><span class="brand-symbol">L</span><div><strong>LabFlow</strong><small>共享实验室</small></div></div>
-        <nav class="main-nav" aria-label="主导航">
-          <button class="nav-item active" data-page="overview"><span class="nav-icon">⌂</span>概览</button>
-          <button class="nav-item" data-page="bookings"><span class="nav-icon">▤</span>预约工作台</button>
-          <button class="nav-item" data-page="equipment"><span class="nav-icon">◫</span>资源与规则</button>
-        </nav>
-        <div class="sidebar-note"><span class="note-pin"></span><p>先选设备和日期，再让系统寻找空档。每条建议都附有计算依据。</p></div>
-        <div class="sidebar-user"><div id="userAvatar" class="avatar">陈</div><div><strong id="userName">陈远航</strong><small id="userRole">学生</small></div><button id="logoutButton" title="退出登录">↗</button></div>
-      </aside>
+  <div id="workspaceView" class="workspace hidden">
+    <aside class="sidebar" aria-label="工作台导航">
+      <a class="brand" href="#overview" aria-label="LabFlow 概览">LabFlow <span>实验室预约</span></a>
+      <nav class="main-nav" aria-label="主导航">
+        <button class="nav-item active" type="button" data-page="overview">今日排程</button>
+        <button class="nav-item" type="button" data-page="bookings">预约记录</button>
+        <button class="nav-item" type="button" data-page="equipment">设备清单</button>
+      </nav>
+      <div class="sidebar-user">
+        <div class="user-copy"><strong id="userName"></strong><span id="userRole"></span></div>
+        <button id="logoutButton" class="button button-quiet" type="button">退出登录</button>
+      </div>
+    </aside>
 
-      <main class="main-content">
-        <header class="topbar">
-          <div><p class="breadcrumb">LabFlow / <span id="pageLabel">概览</span></p><h2 id="pageTitle">今天的资源状态</h2></div>
-          <div class="topbar-actions"><span id="syncStatus" class="sync-status"><i></i> 数据已同步</span><button id="refreshButton" class="icon-button" title="刷新数据">↻</button><div id="todayLabel" class="date-label"></div></div>
-        </header>
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <p id="pageLabel" class="page-label">今日排程</p>
+          <h1 id="pageTitle">实验室资源</h1>
+        </div>
+        <div class="topbar-actions">
+          <span id="todayLabel" class="date-label"></span>
+          <span id="syncStatus" class="sync-status" role="status" aria-live="polite"></span>
+          <button id="refreshButton" class="button button-secondary" type="button">刷新</button>
+        </div>
+      </header>
 
-        <div id="overviewPage" class="page-panel">
-          <div class="metric-row">
-            <div class="metric-card accent-moss"><span class="metric-label">可用设备</span><strong id="metricEquipment">—</strong><small>当前在册资源</small></div>
-            <div class="metric-card accent-amber"><span class="metric-label">今日预约</span><strong id="metricBookings">—</strong><small>已通过或待审核</small></div>
-            <div class="metric-card accent-slate"><span class="metric-label">待处理申请</span><strong id="metricPending">—</strong><small>需要管理员确认</small></div>
-            <div class="metric-card accent-red"><span class="metric-label">今日冲突</span><strong id="metricConflicts">—</strong><small>已标记的冲突记录</small></div>
-          </div>
-          <div class="overview-grid">
-            <section class="panel schedule-panel"><div class="panel-heading"><div><h3>今日排程</h3><p id="scheduleDateHint">设备使用时间线</p></div><button class="text-button" data-go="bookings">查看全部 <span>→</span></button></div><div id="timeline" class="timeline"><div class="loading-line"></div><div class="loading-line short"></div></div></section>
-            <section class="panel pending-panel"><div class="panel-heading"><div><h3>待处理申请</h3><p>按优先级排列</p></div><button class="text-button" data-go="bookings">去处理 <span>→</span></button></div><div id="pendingList" class="pending-list"></div></section>
-          </div>
-          <section class="panel lower-panel"><div class="panel-heading"><div><h3>快速创建预约</h3><p>填写目标后，系统会先为你找出空档。</p></div><span class="panel-status">建议引擎在线</span></div><div class="quick-booking-grid"><form id="quickBookingForm" class="booking-form compact"><label>设备<select id="quickEquipment" required></select></label><label>日期<input id="quickDate" type="date" required /></label><label>时长<select id="quickDuration"><option value="60">60 分钟</option><option value="90" selected>90 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option></select></label><label>优先级<select id="quickPriority"><option value="低">低</option><option value="中" selected>中</option><option value="高">高</option></select></label><label class="wide">实验目的<input id="quickPurpose" placeholder="例如：完成样品预处理" required maxlength="120" /></label><button class="primary-button" type="submit">寻找可用时段</button></form><div id="suggestionBox" class="suggestion-box"><div class="empty-state"><span class="empty-mark">⌁</span><p>提交预约信息后，<br>这里会出现可解释的时段建议。</p></div></div></div></section>
+      <section id="overviewPage" class="page-panel" aria-labelledby="pageTitle">
+        <div id="dashboardError" class="inline-error hidden" role="alert"></div>
+        <section class="summary-row" aria-label="今日数据">
+          <div class="summary-item"><span>在册设备</span><strong id="metricEquipment">—</strong></div>
+          <div class="summary-item"><span>今日有效预约</span><strong id="metricBookings">—</strong></div>
+          <div class="summary-item"><span>待处理申请</span><strong id="metricPending">—</strong></div>
+          <div class="summary-item"><span>今日冲突记录</span><strong id="metricConflicts">—</strong></div>
+        </section>
+
+        <div class="overview-grid">
+          <section class="section-panel" aria-labelledby="timelineTitle">
+            <div class="section-heading">
+              <div><h2 id="timelineTitle">设备使用安排</h2><p id="scheduleDateHint"></p></div>
+              <button class="text-button" type="button" data-go="bookings">查看预约记录</button>
+            </div>
+            <div id="timeline" class="timeline" aria-live="polite"></div>
+          </section>
+          <section class="section-panel" aria-labelledby="pendingTitle">
+            <div class="section-heading">
+              <div><h2 id="pendingTitle">待处理申请</h2><p>按优先级和提交时间排列</p></div>
+              <button id="pendingLink" class="text-button" type="button">查看申请</button>
+            </div>
+            <div id="pendingList" class="pending-list" aria-live="polite"></div>
+          </section>
         </div>
 
-        <div id="bookingsPage" class="page-panel hidden"><section class="panel full-panel"><div class="panel-heading"><div><h3>预约工作台</h3><p>查看、筛选并处理实验室预约申请</p></div><button id="newBookingButton" class="primary-button small">新建预约</button></div><div class="filter-bar"><label>日期<input id="bookingDateFilter" type="date" /></label><label>状态<select id="bookingStatusFilter"><option value="">全部状态</option><option value="待审核">待审核</option><option value="已通过">已通过</option><option value="已驳回">已驳回</option><option value="冲突">冲突</option></select></label><button id="bookingFilterButton" class="secondary-button">应用筛选</button></div><div id="bookingTableWrap" class="table-wrap"><div class="loading-table"></div></div></section></div>
+        <section class="section-panel booking-section" aria-labelledby="quickBookingTitle">
+          <div class="section-heading">
+            <div><h2 id="quickBookingTitle">申请预约</h2><p>选择设备、日期和使用时长，查看系统计算的可用时段。</p></div>
+          </div>
+          <div class="booking-workbench">
+            <form id="quickBookingForm" class="form-grid" novalidate>
+              <label for="quickEquipment">设备<select id="quickEquipment" required></select></label>
+              <label for="quickDate">使用日期<input id="quickDate" type="date" required /></label>
+              <label for="quickDuration">使用时长
+                <select id="quickDuration"><option value="60">60 分钟</option><option value="90" selected>90 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option></select>
+              </label>
+              <label for="quickPriority">优先级
+                <select id="quickPriority"><option value="低">低</option><option value="中" selected>中</option><option value="高">高</option></select>
+              </label>
+              <label class="purpose-field" for="quickPurpose">实验目的<input id="quickPurpose" maxlength="120" required placeholder="说明本次设备使用目的" /></label>
+              <button id="suggestButton" class="button button-primary find-slots" type="submit">查找可用时段</button>
+              <p id="quickFormError" class="field-error form-message" role="alert"></p>
+            </form>
+            <section id="suggestionBox" class="suggestion-box" aria-live="polite" aria-label="可用预约时段">
+              <p class="placeholder-message">填写预约信息后，可在这里查看时段和推荐依据。</p>
+            </section>
+          </div>
+        </section>
+      </section>
 
-        <div id="equipmentPage" class="page-panel hidden"><section class="panel full-panel"><div class="panel-heading"><div><h3>资源与规则</h3><p>设备状态、位置和下一次维护窗口</p></div><span class="panel-status">共 <b id="equipmentCountLabel">—</b> 台设备</span></div><div id="equipmentGrid" class="equipment-grid"></div></section></div>
-      </main>
-    </section>
-    <div id="toast" class="toast" role="status"></div>
-    <div id="modal" class="modal hidden" aria-hidden="true"><div class="modal-backdrop"></div><div class="modal-card"><div class="modal-head"><div><p class="eyebrow">新建预约</p><h3>把实验放进日程</h3></div><button id="closeModal" class="icon-button" aria-label="关闭">×</button></div><form id="modalBookingForm" class="booking-form"><label>设备<select id="modalEquipment" required></select></label><div class="form-split"><label>日期<input id="modalDate" type="date" required /></label><label>开始时间<select id="modalStart"><option>08:00</option><option>09:30</option><option>11:00</option><option>13:30</option><option>15:00</option><option>16:30</option><option>18:00</option></select></label></div><div class="form-split"><label>时长<select id="modalDuration"><option value="60">60 分钟</option><option value="90" selected>90 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option></select></label><label>优先级<select id="modalPriority"><option value="低">低</option><option value="中" selected>中</option><option value="高">高</option></select></label></div><label>实验目的<textarea id="modalPurpose" rows="3" maxlength="120" required placeholder="说明此次设备使用的目的"></textarea></label><button class="primary-button" type="submit">提交预约申请</button></form></div></div>
+      <section id="bookingsPage" class="page-panel hidden" aria-labelledby="bookingsHeading">
+        <section class="section-panel">
+          <div class="section-heading">
+            <div><h2 id="bookingsHeading">预约记录</h2><p>按日期、状态和预约内容查找记录。</p></div>
+            <button id="newBookingButton" class="button button-primary" type="button">新建预约</button>
+          </div>
+          <form id="bookingFilters" class="filter-bar">
+            <label for="bookingSearch">预约内容<input id="bookingSearch" type="search" maxlength="100" placeholder="设备、申请人或实验目的" /></label>
+            <label for="bookingDateFilter">日期<input id="bookingDateFilter" type="date" /></label>
+            <label for="bookingStatusFilter">状态
+              <select id="bookingStatusFilter"><option value="">全部状态</option><option value="待审核">待审核</option><option value="已通过">已通过</option><option value="已驳回">已驳回</option><option value="冲突">冲突</option></select>
+            </label>
+            <button class="button button-secondary" type="submit">筛选</button>
+          </form>
+          <div id="bookingError" class="inline-error hidden" role="alert"></div>
+          <div id="bookingTableWrap" class="table-wrap" aria-live="polite"></div>
+          <nav id="pagination" class="pagination" aria-label="预约记录分页"></nav>
+        </section>
+      </section>
+
+      <section id="equipmentPage" class="page-panel hidden" aria-labelledby="equipmentHeading">
+        <section class="section-panel">
+          <div class="section-heading">
+            <div><h2 id="equipmentHeading">设备清单</h2><p>设备位置、管理员、使用压力与维护日期。</p></div>
+            <span class="record-count"><span id="equipmentCountLabel">—</span> 台设备</span>
+          </div>
+          <div id="equipmentError" class="inline-error hidden" role="alert"></div>
+          <div id="equipmentTableWrap" class="table-wrap"></div>
+        </section>
+      </section>
+    </main>
   </div>
-  <script src="/app.js"></script>
+
+  <dialog id="bookingDialog" class="booking-dialog" aria-labelledby="dialogTitle">
+    <div class="dialog-heading">
+      <div><h2 id="dialogTitle">新建预约</h2><p>设备开放时间为 08:00 至 20:00。</p></div>
+      <button id="closeDialog" class="button button-quiet" type="button" aria-label="关闭预约表单">关闭</button>
+    </div>
+    <form id="modalBookingForm" class="dialog-form" novalidate>
+      <label for="modalEquipment">设备<select id="modalEquipment" required></select></label>
+      <div class="form-split">
+        <label for="modalDate">使用日期<input id="modalDate" type="date" required /></label>
+        <label for="modalStart">开始时间
+          <select id="modalStart"><option>08:00</option><option>09:30</option><option>11:00</option><option>13:30</option><option>15:00</option><option>16:30</option><option>18:00</option></select>
+        </label>
+      </div>
+      <div class="form-split">
+        <label for="modalDuration">使用时长
+          <select id="modalDuration"><option value="60">60 分钟</option><option value="90" selected>90 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option></select>
+        </label>
+        <label for="modalPriority">优先级
+          <select id="modalPriority"><option value="低">低</option><option value="中" selected>中</option><option value="高">高</option></select>
+        </label>
+      </div>
+      <label for="modalPurpose">实验目的<textarea id="modalPurpose" rows="3" maxlength="120" required></textarea></label>
+      <p id="modalFormError" class="field-error" role="alert"></p>
+      <button id="modalSubmit" class="button button-primary" type="submit">提交预约申请</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
 </body>
 </html>

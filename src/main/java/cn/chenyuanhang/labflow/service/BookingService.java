@@ -1,6 +1,7 @@
 package cn.chenyuanhang.labflow.service;
 
 import cn.chenyuanhang.labflow.entity.Booking;
+import cn.chenyuanhang.labflow.entity.BookingPage;
 import cn.chenyuanhang.labflow.entity.Equipment;
 import cn.chenyuanhang.labflow.mapper.BookingMapper;
 import cn.chenyuanhang.labflow.mapper.EquipmentMapper;
@@ -30,10 +31,15 @@ public class BookingService {
         this.scheduleService = scheduleService;
     }
 
-    public List<Booking> page(String status, LocalDate date, int page, int size) {
+    public BookingPage page(String status, LocalDate date, String keyword, int page, int size) {
+        String normalizedKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        String normalizedStatus = status == null || status.isBlank() ? null : status;
         int pageSize = Math.min(Math.max(size, 1), 50);
-        int offset = Math.max(page - 1, 0) * pageSize;
-        return bookingMapper.findPage(status, date, pageSize, offset);
+        int pageNumber = Math.max(page, 1);
+        long requestedOffset = (long) (pageNumber - 1) * pageSize;
+        int offset = (int) Math.min(requestedOffset, Integer.MAX_VALUE);
+        return new BookingPage(bookingMapper.findPage(normalizedStatus, date, normalizedKeyword, pageSize, offset),
+                bookingMapper.countPage(normalizedStatus, date, normalizedKeyword), pageNumber, pageSize);
     }
 
     @Transactional

@@ -1,271 +1,711 @@
-const state = { user: null, equipment: [], demo: false, currentPage: 'overview', suggestions: [] };
+const state = {
+  user: null,
+  equipment: [],
+  currentPage: 'overview',
+  bookingPage: 1,
+  bookingResult: { items: [], total: 0, page: 1, size: 10 },
+  activeRequests: 0,
+  batchFailed: false,
+  toastTimer: null,
+  suggestionController: null,
+  suggestionQuery: null,
+  requestVersions: { equipment: 0, dashboard: 0, bookings: 0 }
+};
+
 const $ = (selector) => document.querySelector(selector);
 const localDate = () => {
   const now = new Date();
-  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
 };
 const today = localDate();
-const formatDate = (value) => value ? value.replaceAll('-', '.') : '';
-const formatTime = (value) => value ? value.slice(0, 5) : '';
+
 function escapeHtml(value) {
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]);
 }
-const demoEquipment = [
-  { id: 1, name: '高速冷冻离心机', code: 'CEN-04', category: '样品处理', location: 'A 栋 204', status: '可用', manager: '周老师', demandLevel: '高', nextMaintenance: '2027-01-04' },
-  { id: 2, name: '激光切割机', code: 'LAS-02', category: '加工设备', location: 'B 栋 102', status: '可用', manager: '林知远', demandLevel: '中', nextMaintenance: '2026-12-26' },
-  { id: 3, name: '显微成像台', code: 'MIC-07', category: '光学成像', location: 'A 栋 306', status: '可用', manager: '周老师', demandLevel: '低', nextMaintenance: '2027-01-12' },
-  { id: 4, name: '示波器组', code: 'OSC-11', category: '电子测量', location: 'C 栋 118', status: '可用', manager: '陈远航', demandLevel: '低', nextMaintenance: '2027-01-27' },
-  { id: 5, name: 'FDM 3D 打印机', code: '3DP-03', category: '快速成型', location: 'B 栋 105', status: '可用', manager: '林知远', demandLevel: '高', nextMaintenance: '2026-12-23' }
-];
-const demoBookings = [
-  { id: 1, equipmentId: 1, equipmentName: '高速冷冻离心机', equipmentCode: 'CEN-04', bookingDate: today, startTime: '08:00:00', endTime: '09:30:00', durationMinutes: 90, purpose: '细胞样品分离与浓度测定', applicant: '林知远', priority: '高', status: '已通过' },
-  { id: 2, equipmentId: 1, equipmentName: '高速冷冻离心机', equipmentCode: 'CEN-04', bookingDate: today, startTime: '11:00:00', endTime: '13:00:00', durationMinutes: 120, purpose: '蛋白样本梯度离心', applicant: '陈远航', priority: '中', status: '待审核' },
-  { id: 3, equipmentId: 2, equipmentName: '激光切割机', equipmentCode: 'LAS-02', bookingDate: today, startTime: '13:30:00', endTime: '16:00:00', durationMinutes: 150, purpose: '课程项目外壳切割', applicant: '陈远航', priority: '中', status: '已通过' },
-  { id: 4, equipmentId: 3, equipmentName: '显微成像台', equipmentCode: 'MIC-07', bookingDate: today, startTime: '15:00:00', endTime: '16:30:00', durationMinutes: 90, purpose: '材料表面缺陷成像', applicant: '林知远', priority: '低', status: '待审核' }
-];
+
+function formatDate(value) {
+  return value ? String(value).replaceAll('-', '.') : '—';
+}
+
+function formatTime(value) {
+  return value ? String(value).slice(0, 5) : '—';
+}
+
+function setSyncState(text, hasError = false) {
+  const node = $('#syncStatus');
+  node.textContent = text;
+  node.dataset.state = hasError ? 'error' : 'ready';
+}
+
+function beginRequest() {
+  if (state.activeRequests === 0) state.batchFailed = false;
+  state.activeRequests += 1;
+  setSyncState('正在读取数据');
+}
+
+function finishRequest(failed) {
+  state.activeRequests = Math.max(0, state.activeRequests - 1);
+  state.batchFailed ||= failed;
+  if (state.activeRequests === 0) {
+    setSyncState(state.batchFailed ? '数据读取失败，可重试' : '数据已更新', state.batchFailed);
+  }
+}
+
+function expireSession() {
+  state.user = null;
+  $('#workspaceView').classList.add('hidden');
+  $('#loginView').classList.remove('hidden');
+  $('#loginError').textContent = '登录状态已过期，请重新登录。';
+}
 
 async function api(path, options = {}) {
-  if (state.demo) return demoApi(path, options);
-  const response = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
-  const payload = await response.json();
-  if (!response.ok || payload.success === false) throw new Error(payload.message || '请求失败');
-  return payload.data;
-}
-
-function demoApi(path, options) {
-  if (path.startsWith('/api/equipment')) return demoEquipment;
-  if (path.startsWith('/api/dashboard')) return {
-    equipmentCount: demoEquipment.length,
-    todayBookingCount: demoBookings.filter((b) => b.bookingDate === today && ['待审核', '已通过'].includes(b.status)).length,
-    pendingCount: demoBookings.filter((b) => b.status === '待审核').length,
-    conflictCount: demoBookings.filter((b) => b.bookingDate === today && b.status === '冲突').length,
-    nextBookings: demoBookings.filter((b) => b.bookingDate === today).slice(0, 5),
-    pendingBookings: demoBookings.filter((b) => b.status === '待审核').slice(0, 6)
-  };
-  if (path.startsWith('/api/bookings')) {
-    if (options.method === 'POST') {
-      const body = JSON.parse(options.body);
-      const equipment = demoEquipment.find((item) => item.id === Number(body.equipmentId));
-      const created = { id: Date.now(), ...body, equipmentName: equipment?.name || '', equipmentCode: equipment?.code || '', applicant: state.user?.displayName || '陈远航', status: '待审核', endTime: new Date(`2000-01-01T${body.startTime}`).toTimeString().slice(0, 8) };
-      const end = new Date(`2000-01-01T${body.startTime}`);
-      end.setMinutes(end.getMinutes() + Number(body.durationMinutes));
-      created.endTime = end.toTimeString().slice(0, 8);
-      demoBookings.unshift(created);
-      return created;
-    }
-    if (options.method === 'PUT') {
-      const id = Number(path.split('/')[3]);
-      const booking = demoBookings.find((item) => item.id === id);
-      if (booking) Object.assign(booking, JSON.parse(options.body));
-      return null;
-    }
-    const params = new URLSearchParams(path.split('?')[1]);
-    return demoBookings.filter((booking) => (!params.get('date') || booking.bookingDate === params.get('date')) && (!params.get('status') || booking.status === params.get('status')));
-  }
-  if (path.startsWith('/api/suggestions')) {
-    const params = new URLSearchParams(path.split('?')[1]);
-    const equipmentId = Number(params.get('equipmentId'));
-    const duration = Number(params.get('duration') || 90);
-    const booked = demoBookings.filter((booking) => booking.equipmentId === equipmentId && booking.bookingDate === params.get('date') && ['待审核', '已通过'].includes(booking.status));
-    return ['08:00', '09:30', '11:00', '13:30', '15:00', '16:30', '18:00'].map((time, index) => {
-      const start = new Date(`2000-01-01T${time}`);
-      const end = new Date(start.getTime() + duration * 60000);
-      const endTime = end.toTimeString().slice(0, 5);
-      const conflict = booked.some((booking) => time < formatTime(booking.endTime) && endTime > formatTime(booking.startTime));
-      const score = conflict ? 0 : Math.min(99, 72 + (index === 2 ? 12 : 0) + (params.get('priority') === '高' && index < 3 ? 8 : 0));
-      return { startTime: `${time}:00`, endTime: `${endTime}:00`, score, label: conflict ? '已有占用' : score >= 80 ? '优先推荐' : '可选', reasons: conflict ? ['与现有预约时间重叠'] : [index === 2 ? '与相邻预约留出缓冲' : '时段完整可用', '结合设备负荷与申请优先级评分'], available: !conflict };
+  beginRequest();
+  let failed = true;
+  try {
+    const response = await fetch(path, {
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options
     });
+    const responseText = await response.text();
+    let payload = {};
+    if (responseText) {
+      try {
+        payload = JSON.parse(responseText);
+      } catch {
+        throw new Error('服务器返回了无法读取的数据，请稍后重试。');
+      }
+    }
+    if (response.status === 401 && !path.startsWith('/api/auth/login')) {
+      expireSession();
+    }
+    if (!response.ok || payload.success === false) {
+      throw new Error(payload.message || (response.status === 401 ? '账号或密码不正确' : '请求未完成，请稍后重试。'));
+    }
+    failed = false;
+    return payload.data;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      failed = false;
+      throw error;
+    }
+    if (error instanceof TypeError) {
+      throw new Error('无法连接服务，请检查后端是否已启动。');
+    }
+    throw error;
+  } finally {
+    finishRequest(failed);
   }
-  return null;
 }
 
-function showToast(message, error = false) {
+function showToast(message, isError = false) {
   const node = $('#toast');
   node.textContent = message;
-  node.className = `toast show${error ? ' error' : ''}`;
-  setTimeout(() => node.className = 'toast', 2800);
+  node.className = `toast show${isError ? ' error' : ''}`;
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => { node.className = 'toast'; }, 3200);
 }
-function setLoading(on) { $('#syncStatus').innerHTML = on ? '<i></i> 正在同步' : '<i></i> 数据已同步'; }
-function statusClass(status) { return status === '已通过' ? 'status-approved' : status === '待审核' ? 'status-pending' : 'status-rejected'; }
-function priorityClass(priority) { return priority === '高' ? 'priority-high' : priority === '低' ? 'priority-low' : ''; }
-function selectOptions(select, items) {
-  select.innerHTML = items.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} · ${escapeHtml(item.code)}</option>`).join('');
+
+function showLoading(node, label = '正在读取数据') {
+  node.classList.remove('has-table');
+  node.innerHTML = `<div class="loading-message"><span>${escapeHtml(label)}</span><span class="loading-bar" aria-hidden="true"></span></div>`;
 }
+
+function showError(node, message, retryTarget) {
+  node.innerHTML = `<div class="empty-state"><strong>${escapeHtml(message)}</strong><button class="button button-secondary" type="button" data-retry="${escapeHtml(retryTarget)}">重试</button></div>`;
+}
+
+function showInlineError(node, message, retryTarget) {
+  node.innerHTML = `${escapeHtml(message)} <button class="text-button" type="button" data-retry="${escapeHtml(retryTarget)}">重试</button>`;
+  node.classList.remove('hidden');
+}
+
+function statusClass(status) {
+  if (status === '已通过') return 'status-approved';
+  if (status === '待审核') return 'status-pending';
+  if (status === '已驳回' || status === '冲突') return 'status-rejected';
+  return '';
+}
+
+function priorityClass(priority) {
+  if (priority === '高') return 'priority-high';
+  if (priority === '低') return 'priority-low';
+  return 'priority-medium';
+}
+
+function currentDateText(value = today) {
+  if (!value) return '全部日期';
+  const date = new Date(`${value}T00:00:00`);
+  return date.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+}
+
 function updateDateLabels() {
-  $('#todayLabel').textContent = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+  $('#todayLabel').textContent = currentDateText();
+  $('#scheduleDateHint').textContent = currentDateText();
+  $('#quickDate').min = today;
+  $('#modalDate').min = today;
   $('#quickDate').value = today;
   $('#modalDate').value = today;
-  $('#bookingDateFilter').value = today;
+}
+
+function populateEquipmentSelect(select) {
+  const previousValue = select.value;
+  const available = state.equipment.filter((item) => item.status === '可用');
+  if (!available.length) {
+    select.innerHTML = '<option value="">暂无可预约设备</option>';
+    select.disabled = true;
+    return;
+  }
+  select.disabled = false;
+  select.innerHTML = available.map((item) =>
+    `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}（${escapeHtml(item.code)}）</option>`
+  ).join('');
+  if (available.some((item) => String(item.id) === previousValue)) select.value = previousValue;
 }
 
 async function loadEquipment() {
-  state.equipment = await api('/api/equipment');
-  selectOptions($('#quickEquipment'), state.equipment);
-  selectOptions($('#modalEquipment'), state.equipment);
-  $('#equipmentCountLabel').textContent = state.equipment.length;
-  renderEquipment();
-}
-async function loadDashboard() {
-  setLoading(true);
+  const version = ++state.requestVersions.equipment;
+  $('#equipmentError').classList.add('hidden');
+  showLoading($('#equipmentTableWrap'), '正在读取设备清单');
   try {
-    const summary = await api(`/api/dashboard?date=${today}`);
+    const equipment = await api('/api/equipment');
+    if (version !== state.requestVersions.equipment) return;
+    state.equipment = equipment;
+    populateEquipmentSelect($('#quickEquipment'));
+    populateEquipmentSelect($('#modalEquipment'));
+    renderEquipment();
+  } catch (error) {
+    if (version !== state.requestVersions.equipment) return;
+    $('#equipmentTableWrap').innerHTML = '';
+    showInlineError($('#equipmentError'), error.message, 'equipment');
+  }
+}
+
+async function loadDashboard() {
+  const version = ++state.requestVersions.dashboard;
+  $('#dashboardError').classList.add('hidden');
+  showLoading($('#timeline'), '正在读取当日预约');
+  showLoading($('#pendingList'), '正在读取待处理申请');
+  try {
+    const summary = await api(`/api/dashboard?date=${encodeURIComponent(today)}`);
+    if (version !== state.requestVersions.dashboard) return;
     $('#metricEquipment').textContent = summary.equipmentCount;
     $('#metricBookings').textContent = summary.todayBookingCount;
     $('#metricPending').textContent = summary.pendingCount;
     $('#metricConflicts').textContent = summary.conflictCount;
     renderTimeline(summary.nextBookings || []);
     renderPending(summary.pendingBookings || []);
-  } finally { setLoading(false); }
+  } catch (error) {
+    if (version !== state.requestVersions.dashboard) return;
+    showInlineError($('#dashboardError'), error.message, 'dashboard');
+    $('#timeline').innerHTML = '';
+    $('#pendingList').innerHTML = '';
+  }
 }
+
 function renderTimeline(bookings) {
   const node = $('#timeline');
-  if (!bookings.length) { node.innerHTML = '<div class="empty-state"><span class="empty-mark">⌁</span><p>今天还没有排程记录。</p></div>'; return; }
-  node.innerHTML = bookings.slice(0, 5).map((booking) => `<div class="timeline-row"><div class="timeline-time">${escapeHtml(formatTime(booking.startTime))}</div><div class="timeline-dot"></div><div class="timeline-detail"><strong>${escapeHtml(booking.equipmentName)}<span class="status-tag ${statusClass(booking.status)}">${escapeHtml(booking.status)}</span></strong><small>${escapeHtml(booking.applicant)} · ${escapeHtml(booking.purpose)} · ${escapeHtml(formatTime(booking.endTime))} 结束</small></div></div>`).join('');
+  if (!bookings.length) {
+    node.innerHTML = '<div class="empty-state"><strong>今天暂无有效预约</strong><span>提交预约后，已通过和待审核的记录会显示在这里。</span></div>';
+    return;
+  }
+  node.innerHTML = bookings.map((booking) => `
+    <article class="timeline-row">
+      <time class="timeline-time">${escapeHtml(formatTime(booking.startTime))}</time>
+      <div class="timeline-detail">
+        <strong>${escapeHtml(booking.equipmentName)} · ${escapeHtml(formatTime(booking.endTime))} 结束</strong>
+        <small>${escapeHtml(booking.applicant)} · ${escapeHtml(booking.purpose)}</small>
+      </div>
+      <span class="status-tag ${statusClass(booking.status)}">${escapeHtml(booking.status)}</span>
+    </article>
+  `).join('');
 }
+
 function renderPending(bookings) {
   const node = $('#pendingList');
-  if (!bookings.length) { node.innerHTML = '<div class="empty-state"><span class="empty-mark">✓</span><p>待处理申请已清空。</p></div>'; return; }
-  node.innerHTML = bookings.slice(0, 4).map((booking) => `<div class="pending-item"><span class="priority-line ${priorityClass(booking.priority)}"></span><div><strong>${escapeHtml(booking.equipmentName)}</strong><small>${escapeHtml(booking.applicant)} · ${escapeHtml(booking.priority)}优先 · ${escapeHtml(booking.purpose)}</small></div></div>`).join('');
+  if (!bookings.length) {
+    node.innerHTML = '<div class="empty-state"><strong>暂无待处理申请</strong><span>新的申请会显示在这里。</span></div>';
+    return;
+  }
+  node.innerHTML = bookings.map((booking) => `
+    <article class="pending-item">
+      <div class="pending-copy">
+        <strong>${escapeHtml(booking.equipmentName)} · ${escapeHtml(booking.bookingDate)}</strong>
+        <small>${escapeHtml(booking.applicant)} · ${escapeHtml(formatTime(booking.startTime))}–${escapeHtml(formatTime(booking.endTime))} · ${escapeHtml(booking.purpose)}</small>
+      </div>
+      <span class="${priorityClass(booking.priority)}">${escapeHtml(booking.priority)}优先</span>
+    </article>
+  `).join('');
 }
+
 function renderEquipment() {
-  $('#equipmentGrid').innerHTML = state.equipment.map((equipment) => `<article class="equipment-card"><div class="equipment-top"><div><h4>${escapeHtml(equipment.name)}</h4><p class="equipment-code">${escapeHtml(equipment.code)} · ${escapeHtml(equipment.category)}</p></div><span class="equipment-status">${escapeHtml(equipment.status)}</span></div><div class="equipment-meta"><div><span>所在位置</span><strong>${escapeHtml(equipment.location)}</strong></div><div><span>需求压力</span><strong>${escapeHtml(equipment.demandLevel)}</strong></div><div><span>设备管理员</span><strong>${escapeHtml(equipment.manager)}</strong></div><div><span>下次维护</span><strong>${escapeHtml(equipment.nextMaintenance)}</strong></div></div></article>`).join('');
+  $('#equipmentCountLabel').textContent = state.equipment.length;
+  const node = $('#equipmentTableWrap');
+  if (!state.equipment.length) {
+    node.classList.remove('has-table');
+    node.innerHTML = '<div class="empty-state"><strong>暂无设备记录</strong><span>设备数据加载后会显示在这里。</span></div>';
+    return;
+  }
+  node.classList.add('has-table');
+  node.innerHTML = `
+    <p class="table-hint">左右滑动可查看完整表格。</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">设备名称</th><th scope="col">分类与编号</th><th scope="col">位置</th><th scope="col">设备状态</th><th scope="col">管理员</th><th scope="col">使用需求</th><th scope="col">下次维护</th></tr></thead>
+      <tbody>${state.equipment.map((item) => `
+        <tr>
+          <td><strong>${escapeHtml(item.name)}</strong></td>
+          <td>${escapeHtml(item.category)}<small>${escapeHtml(item.code)}</small></td>
+          <td>${escapeHtml(item.location)}</td>
+          <td class="${item.status === '可用' ? 'status-approved' : 'status-rejected'}">${escapeHtml(item.status)}</td>
+          <td>${escapeHtml(item.manager)}</td>
+          <td>${escapeHtml(item.demandLevel)}</td>
+          <td>${escapeHtml(formatDate(item.nextMaintenance))}</td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function bookingFilters() {
+  return {
+    keyword: $('#bookingSearch').value.trim(),
+    date: $('#bookingDateFilter').value,
+    status: $('#bookingStatusFilter').value
+  };
 }
 
 async function loadBookings() {
-  const params = new URLSearchParams({ page: '1', size: '50' });
-  if ($('#bookingDateFilter').value) params.set('date', $('#bookingDateFilter').value);
-  if ($('#bookingStatusFilter').value) params.set('status', $('#bookingStatusFilter').value);
-  $('#bookingTableWrap').innerHTML = '<div class="loading-table"></div>';
+  const version = ++state.requestVersions.bookings;
+  const filters = bookingFilters();
+  $('#bookingError').classList.add('hidden');
+  showLoading($('#bookingTableWrap'), '正在读取预约记录');
+  $('#pagination').innerHTML = '';
+  const params = new URLSearchParams({ page: state.bookingPage, size: 10 });
+  if (filters.keyword) params.set('keyword', filters.keyword);
+  if (filters.date) params.set('date', filters.date);
+  if (filters.status) params.set('status', filters.status);
   try {
-    const bookings = await api(`/api/bookings?${params}`);
-    renderBookingTable(bookings || []);
+    const result = await api(`/api/bookings?${params}`);
+    if (version !== state.requestVersions.bookings) return;
+    state.bookingResult = result;
+    renderBookings(result);
+    renderPagination(result);
   } catch (error) {
-    $('#bookingTableWrap').innerHTML = `<div class="empty-state"><span class="empty-mark">!</span><p>${escapeHtml(error.message)}</p></div>`;
+    if (version !== state.requestVersions.bookings) return;
+    $('#bookingTableWrap').innerHTML = '';
+    showInlineError($('#bookingError'), error.message, 'bookings');
   }
-}
-function renderBookingTable(bookings) {
-  if (!bookings.length) { $('#bookingTableWrap').innerHTML = '<div class="empty-state"><span class="empty-mark">⌁</span><p>这个筛选条件下没有预约记录。</p></div>'; return; }
-  $('#bookingTableWrap').innerHTML = `<table class="booking-table"><thead><tr><th>设备</th><th>日期与时间</th><th>申请人</th><th>实验目的</th><th>优先级</th><th>状态</th><th>操作</th></tr></thead><tbody>${bookings.map((booking) => `<tr><td><strong>${escapeHtml(booking.equipmentName)}</strong><small>${escapeHtml(booking.equipmentCode)}</small></td><td>${escapeHtml(formatDate(booking.bookingDate))}<small>${escapeHtml(formatTime(booking.startTime))} - ${escapeHtml(formatTime(booking.endTime))}</small></td><td>${escapeHtml(booking.applicant || '陈远航')}</td><td>${escapeHtml(booking.purpose)}</td><td>${escapeHtml(booking.priority)}</td><td><span class="status-tag ${statusClass(booking.status)}">${escapeHtml(booking.status)}</span></td><td>${booking.status === '待审核' && state.user?.role === '管理员' ? `<div class="table-actions"><button class="table-action approve-action" data-action="approve" data-id="${escapeHtml(booking.id)}">通过</button><button class="table-action reject-action" data-action="reject" data-id="${escapeHtml(booking.id)}">驳回</button></div>` : booking.status === '待审核' ? '<span style="color:#a2ada8">等待管理员</span>' : '<span style="color:#a2ada8">—</span>'}</td></tr>`).join('')}</tbody></table>`;
 }
 
-async function loadSuggestions(equipmentId, date, duration, priority) {
-  const box = $('#suggestionBox');
-  box.innerHTML = '<div class="loading-line"></div><div class="loading-line short"></div>';
-  try {
-    const params = new URLSearchParams({ equipmentId, date, duration, priority });
-    state.suggestions = await api(`/api/suggestions?${params}`);
-    const available = state.suggestions.filter((item) => item.available);
-    if (!available.length) {
-      box.innerHTML = '<div class="empty-state"><span class="empty-mark">⌁</span><p>所选日期没有合适空档，<br>试试其他日期或设备。</p></div>';
-      return;
-    }
-    box.innerHTML = `<div class="suggestion-head"><strong>建议时段</strong><small>${available.length} 个可用 · 选择一个提交申请</small></div><div class="suggestion-list">${available.slice(0, 4).map((item, index) => `<button type="button" class="suggestion-item suggestion-choice ${index === 0 ? 'recommended' : ''}" data-slot="${escapeHtml(formatTime(item.startTime))}"><span class="suggestion-time">${escapeHtml(formatTime(item.startTime))}<br><span style="font-size:10px;color:#9aa7a2;font-weight:400">至 ${escapeHtml(formatTime(item.endTime))}</span></span><span><strong class="suggestion-score">${escapeHtml(item.score)} 分</strong><small style="display:block;color:#9aa7a2;margin-top:3px">${escapeHtml(item.label)}</small></span><span class="suggestion-reason">${escapeHtml(item.reasons[0])}</span></button>`).join('')}</div>`;
-  } catch (error) {
-    box.innerHTML = `<div class="empty-state"><span class="empty-mark">!</span><p>${escapeHtml(error.message)}</p></div>`;
+function renderBookings(result) {
+  const node = $('#bookingTableWrap');
+  if (!result.items.length) {
+    node.classList.remove('has-table');
+    const hasFilter = Object.values(bookingFilters()).some(Boolean);
+    node.innerHTML = `<div class="empty-state empty-table"><strong>${hasFilter ? '没有符合条件的预约记录' : '暂无预约记录'}</strong><span>${hasFilter ? '修改日期、状态或关键词后重新筛选。' : '创建预约后，记录会显示在这里。'}</span></div>`;
+    return;
   }
+  node.classList.add('has-table');
+  const isAdmin = state.user?.role === '管理员';
+  node.innerHTML = `
+    <p class="table-hint">左右滑动可查看完整表格。</p>
+    <table class="data-table">
+      <thead><tr><th scope="col">设备</th><th scope="col">日期与时段</th><th scope="col">申请人</th><th scope="col">实验目的</th><th scope="col">优先级</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
+      <tbody>${result.items.map((booking) => {
+        const canCancel = booking.status === '待审核' && (isAdmin || booking.applicantId === state.user?.id);
+        const controls = [];
+        if (isAdmin && booking.status === '待审核') {
+          controls.push(`<button class="button button-secondary table-action" type="button" data-action="approve" data-id="${escapeHtml(booking.id)}">通过</button>`);
+          controls.push(`<button class="button button-secondary table-action" type="button" data-action="reject" data-id="${escapeHtml(booking.id)}">驳回</button>`);
+        }
+        if (canCancel) {
+          controls.push(`<button class="button button-secondary table-action" type="button" data-action="cancel" data-id="${escapeHtml(booking.id)}">撤销</button>`);
+        }
+        return `
+          <tr>
+            <td><strong>${escapeHtml(booking.equipmentName)}</strong><small>${escapeHtml(booking.equipmentCode)}</small></td>
+            <td>${escapeHtml(formatDate(booking.bookingDate))}<small>${escapeHtml(formatTime(booking.startTime))}–${escapeHtml(formatTime(booking.endTime))}</small></td>
+            <td>${escapeHtml(booking.applicant)}</td>
+            <td>${escapeHtml(booking.purpose)}</td>
+            <td class="${priorityClass(booking.priority)}">${escapeHtml(booking.priority)}</td>
+            <td><span class="status-tag ${statusClass(booking.status)}">${escapeHtml(booking.status)}</span></td>
+            <td>${controls.length ? `<div class="table-actions">${controls.join('')}</div>` : '<span aria-label="无可用操作">—</span>'}</td>
+          </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+}
+
+function renderPagination(result) {
+  const totalPages = Math.max(1, Math.ceil(result.total / result.size));
+  $('#pagination').innerHTML = `
+    <span class="pagination-count">共 ${escapeHtml(result.total)} 条 · 第 ${escapeHtml(result.page)} / ${totalPages} 页</span>
+    <div class="pagination-actions">
+      <button class="button button-secondary" type="button" data-page="previous" ${result.page <= 1 ? 'disabled' : ''}>上一页</button>
+      <button class="button button-secondary" type="button" data-page="next" ${result.page >= totalPages ? 'disabled' : ''}>下一页</button>
+    </div>`;
+}
+
+function suggestionKey(query) {
+  return JSON.stringify(query);
+}
+
+function clearSuggestions(message = '预约信息已修改，请重新查找可用时段。') {
+  state.suggestionQuery = null;
+  if (state.suggestionController) state.suggestionController.abort();
+  state.suggestionController = null;
+  $('#suggestionBox').innerHTML = `<p class="placeholder-message">${escapeHtml(message)}</p>`;
+}
+
+function collectQuickBooking() {
+  return {
+    equipmentId: Number($('#quickEquipment').value),
+    bookingDate: $('#quickDate').value,
+    durationMinutes: Number($('#quickDuration').value),
+    priority: $('#quickPriority').value,
+    purpose: $('#quickPurpose').value.trim()
+  };
+}
+
+async function loadSuggestions(query) {
+  if (state.suggestionController) state.suggestionController.abort();
+  const controller = new AbortController();
+  state.suggestionController = controller;
+  state.suggestionQuery = { key: suggestionKey(query), values: query };
+  const box = $('#suggestionBox');
+  showLoading(box, '正在查找时段');
+  const params = new URLSearchParams({
+    equipmentId: query.equipmentId,
+    date: query.bookingDate,
+    duration: query.durationMinutes,
+    priority: query.priority
+  });
+  try {
+    const result = await api(`/api/suggestions?${params}`, { signal: controller.signal });
+    if (controller.signal.aborted) return;
+    state.suggestionController = null;
+    renderSuggestions(result, query);
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    if (controller.signal.aborted) return;
+    state.suggestionController = null;
+    showError(box, error.message, 'suggestions');
+  }
+}
+
+function renderSuggestions(suggestions, query) {
+  const available = suggestions.filter((item) => item.available);
+  const box = $('#suggestionBox');
+  if (!available.length) {
+    box.innerHTML = '<div class="empty-state"><strong>所选日期暂无合适时段</strong><span>可更换设备、日期或使用时长后再次查询。</span></div>';
+    return;
+  }
+  box.innerHTML = `
+    <div class="suggestion-header"><strong>可用时段</strong><span>找到 ${available.length} 个，评分来自实际排程计算</span></div>
+    <div class="suggestion-list">${available.map((item, index) => `
+      <article class="suggestion-item ${index === 0 ? 'recommended' : ''}">
+        <time class="suggestion-time">${escapeHtml(formatTime(item.startTime))}–${escapeHtml(formatTime(item.endTime))}<small> · ${escapeHtml(item.score)} 分</small></time>
+        <span class="suggestion-reason">${escapeHtml((item.reasons || []).join('；'))}</span>
+        <button class="button button-secondary suggestion-action" type="button" data-slot="${escapeHtml(formatTime(item.startTime))}">申请此时段</button>
+      </article>`).join('')}</div>`;
 }
 
 function switchPage(page) {
+  const validPages = ['overview', 'bookings', 'equipment'];
+  if (!validPages.includes(page)) return;
   state.currentPage = page;
   document.querySelectorAll('.page-panel').forEach((panel) => panel.classList.add('hidden'));
   $(`#${page}Page`).classList.remove('hidden');
-  document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.page === page));
-  const labels = { overview: ['概览', '今天的资源状态'], bookings: ['预约工作台', '预约申请与处理'], equipment: ['资源与规则', '设备状态与维护窗口'] };
-  $('#pageLabel').textContent = labels[page][0];
-  $('#pageTitle').textContent = labels[page][1];
+  document.querySelectorAll('.nav-item').forEach((item) => {
+    const active = item.dataset.page === page;
+    item.classList.toggle('active', active);
+    item.setAttribute('aria-current', active ? 'page' : 'false');
+  });
+  const headings = {
+    overview: ['今日排程', '实验室资源'],
+    bookings: ['预约记录', '预约记录'],
+    equipment: ['设备清单', '设备清单']
+  };
+  $('#pageLabel').textContent = headings[page][0];
+  $('#pageTitle').textContent = headings[page][1];
   if (page === 'bookings') loadBookings();
+  if (page === 'equipment') loadEquipment();
 }
-function openModal() { $('#modal').classList.remove('hidden'); $('#modal').setAttribute('aria-hidden', 'false'); }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modal').setAttribute('aria-hidden', 'true'); }
 
-async function createBooking(payload) {
-  await api('/api/bookings', { method: 'POST', body: JSON.stringify(payload) });
-  showToast('预约申请已提交，等待管理员确认');
-  await Promise.all([loadDashboard(), loadBookings()]);
+function openBookingDialog() {
+  $('#modalFormError').textContent = '';
+  $('#modalEquipment').value = $('#quickEquipment').value;
+  $('#modalDate').value = $('#quickDate').value || today;
+  $('#modalStart').value = nextCandidateStart($('#modalDate').value);
+  $('#modalDuration').value = $('#quickDuration').value;
+  $('#modalPriority').value = $('#quickPriority').value;
+  $('#bookingDialog').showModal();
 }
-function enterWorkspace(user, demo) {
+
+function nextCandidateStart(date) {
+  const candidates = ['08:00', '09:30', '11:00', '13:30', '15:00', '16:30', '18:00'];
+  if (date > today) return candidates[0];
+
+  const now = new Date();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const nextStart = candidates.find((candidate) => {
+    const [hour, minute] = candidate.split(':').map(Number);
+    return hour * 60 + minute > currentMinutes;
+  });
+  if (nextStart) return nextStart;
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const nextDate = [tomorrow.getFullYear(), String(tomorrow.getMonth() + 1).padStart(2, '0'),
+    String(tomorrow.getDate()).padStart(2, '0')].join('-');
+  $('#modalDate').value = nextDate;
+  return candidates[0];
+}
+
+function enterWorkspace(user) {
   state.user = user;
-  state.demo = demo;
   $('#loginView').classList.add('hidden');
   $('#workspaceView').classList.remove('hidden');
   $('#userName').textContent = user.displayName;
   $('#userRole').textContent = user.role;
-  $('#userAvatar').textContent = user.displayName.slice(0, 1);
   updateDateLabels();
-  Promise.all([loadEquipment(), loadDashboard()]).catch(() => showToast('数据加载失败，请检查服务或数据库配置', true));
+  Promise.all([loadEquipment(), loadDashboard()]);
+}
+
+function setButtonLoading(button, label) {
+  button.dataset.originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+}
+
+function restoreButton(button) {
+  button.disabled = false;
+  if (button.dataset.originalText) {
+    button.textContent = button.dataset.originalText;
+    delete button.dataset.originalText;
+  }
+}
+
+async function createBooking(payload) {
+  await api('/api/bookings', { method: 'POST', body: JSON.stringify(payload) });
+  clearSuggestions('预约申请已提交。修改信息后，可以重新查找其他时段。');
+  showToast('预约申请已提交，等待管理员确认。');
+  const refreshes = [loadDashboard()];
+  if (state.currentPage === 'bookings') refreshes.push(loadBookings());
+  await Promise.all(refreshes);
+}
+
+async function handleBookingAction(button) {
+  const bookingId = button.dataset.id;
+  const action = button.dataset.action;
+  if (action === 'cancel' && !window.confirm('确认撤销这条待审核预约吗？')) return;
+  setButtonLoading(button, '处理中');
+  try {
+    if (action === 'cancel') {
+      await api(`/api/bookings/${encodeURIComponent(bookingId)}`, { method: 'DELETE' });
+      showToast('预约已撤销。');
+    } else {
+      const status = action === 'approve' ? '已通过' : '已驳回';
+      const note = status === '已通过' ? '管理员已确认资源与安全条件' : '时段需要调整，请重新申请';
+      await api(`/api/bookings/${encodeURIComponent(bookingId)}/status`, {
+        method: 'PUT',
+        body: JSON.stringify({ status, note })
+      });
+      showToast(status === '已通过' ? '预约已通过。' : '预约已驳回。');
+    }
+    await Promise.all([loadBookings(), loadDashboard()]);
+  } catch (error) {
+    showToast(error.message, true);
+    restoreButton(button);
+  }
 }
 
 $('#loginForm').addEventListener('submit', async (event) => {
   event.preventDefault();
+  const form = event.currentTarget;
+  const button = $('#loginButton');
+  if (!form.reportValidity()) return;
   $('#loginError').textContent = '';
+  setButtonLoading(button, '正在登录');
   try {
-    const result = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: $('#loginUsername').value.trim(), password: $('#loginPassword').value }) });
-    enterWorkspace(result.user, false);
+    const result = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: $('#loginUsername').value.trim(), password: $('#loginPassword').value })
+    });
+    enterWorkspace(result.user);
   } catch (error) {
-    $('#loginError').textContent = error.message.includes('Failed to fetch') ? '无法连接服务。请启动后端，或使用本地预览查看界面。' : error.message;
+    $('#loginError').textContent = error.message;
+  } finally {
+    restoreButton(button);
   }
 });
-$('#demoButton').addEventListener('click', () => {
-  const isTeacher = $('#loginUsername').value.trim() === 'teacher';
-  enterWorkspace({ displayName: isTeacher ? '周老师' : '陈远航', role: isTeacher ? '管理员' : '学生' }, true);
-});
+
 $('#logoutButton').addEventListener('click', async () => {
-  if (!state.demo) {
-    try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* The local view exits if the session has expired. */ }
+  const button = $('#logoutButton');
+  setButtonLoading(button, '正在退出');
+  let endedOnServer = true;
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch {
+    endedOnServer = false;
   }
-  state.demo = false;
   state.user = null;
+  state.equipment = [];
+  state.suggestionQuery = null;
+  $('#bookingDialog').close();
   $('#workspaceView').classList.add('hidden');
   $('#loginView').classList.remove('hidden');
+  $('#loginError').textContent = endedOnServer ? '' : '本地已退出，服务器会话未确认结束。';
+  restoreButton(button);
 });
-$('#refreshButton').addEventListener('click', () => state.currentPage === 'bookings' ? loadBookings() : loadDashboard());
-document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => switchPage(item.dataset.page)));
-document.querySelectorAll('[data-go]').forEach((item) => item.addEventListener('click', () => switchPage(item.dataset.go)));
+
+document.querySelectorAll('.nav-item').forEach((button) => {
+  button.addEventListener('click', () => switchPage(button.dataset.page));
+});
+
+document.querySelectorAll('[data-go]').forEach((button) => {
+  button.addEventListener('click', () => switchPage(button.dataset.go));
+});
+
+$('#pendingLink').addEventListener('click', () => {
+  $('#bookingSearch').value = '';
+  $('#bookingDateFilter').value = '';
+  $('#bookingStatusFilter').value = '待审核';
+  state.bookingPage = 1;
+  switchPage('bookings');
+});
+
+$('#refreshButton').addEventListener('click', () => {
+  if (state.currentPage === 'overview') {
+    Promise.all([loadEquipment(), loadDashboard()]);
+  } else if (state.currentPage === 'bookings') {
+    loadBookings();
+  } else {
+    loadEquipment();
+  }
+});
 
 $('#quickBookingForm').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const purpose = $('#quickPurpose').value.trim();
-  if (!purpose) { showToast('请填写实验目的', true); return; }
-  await loadSuggestions(Number($('#quickEquipment').value), $('#quickDate').value, Number($('#quickDuration').value), $('#quickPriority').value);
-});
-$('#suggestionBox').addEventListener('click', async (event) => {
-  const choice = event.target.closest('[data-slot]');
-  if (!choice) return;
-  const payload = {
-    equipmentId: Number($('#quickEquipment').value), bookingDate: $('#quickDate').value,
-    startTime: choice.dataset.slot, durationMinutes: Number($('#quickDuration').value),
-    purpose: $('#quickPurpose').value.trim(), priority: $('#quickPriority').value
-  };
-  choice.disabled = true;
-  try { await createBooking(payload); }
-  catch (error) { showToast(error.message, true); choice.disabled = false; }
+  if (!event.currentTarget.reportValidity()) return;
+  const query = collectQuickBooking();
+  if (!query.purpose) {
+    $('#quickFormError').textContent = '请填写实验目的后再查找时段。';
+    $('#quickPurpose').focus();
+    return;
+  }
+  if (!query.equipmentId || query.bookingDate < today) {
+    $('#quickFormError').textContent = '请选择有效设备和不早于今天的日期。';
+    return;
+  }
+  $('#quickFormError').textContent = '';
+  setButtonLoading($('#suggestButton'), '正在查找');
+  await loadSuggestions(query);
+  restoreButton($('#suggestButton'));
 });
 
-$('#newBookingButton').addEventListener('click', openModal);
-$('#closeModal').addEventListener('click', closeModal);
-$('.modal-backdrop').addEventListener('click', closeModal);
+$('#quickBookingForm').addEventListener('input', () => {
+  $('#quickFormError').textContent = '';
+  clearSuggestions();
+});
+
+$('#quickBookingForm').addEventListener('change', () => {
+  $('#quickFormError').textContent = '';
+  clearSuggestions();
+});
+
+$('#suggestionBox').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-slot]');
+  if (!button) return;
+  const currentValues = collectQuickBooking();
+  if (!state.suggestionQuery || state.suggestionQuery.key !== suggestionKey(currentValues)) {
+    clearSuggestions();
+    showToast('预约信息已变化，请重新查找时段。', true);
+    return;
+  }
+  setButtonLoading(button, '正在提交');
+  try {
+    await createBooking({
+      equipmentId: currentValues.equipmentId,
+      bookingDate: currentValues.bookingDate,
+      startTime: button.dataset.slot,
+      durationMinutes: currentValues.durationMinutes,
+      purpose: currentValues.purpose,
+      priority: currentValues.priority
+    });
+  } catch (error) {
+    showToast(error.message, true);
+    restoreButton(button);
+  }
+});
+
+$('#newBookingButton').addEventListener('click', openBookingDialog);
+$('#closeDialog').addEventListener('click', () => $('#bookingDialog').close());
+$('#bookingDialog').addEventListener('click', (event) => {
+  if (event.target === $('#bookingDialog')) $('#bookingDialog').close();
+});
+
 $('#modalBookingForm').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const purpose = $('#modalPurpose').value.trim();
-  if (!purpose) { showToast('请填写实验目的', true); return; }
+  const form = event.currentTarget;
+  const submitButton = $('#modalSubmit');
+  if (!form.reportValidity()) return;
+  const payload = {
+    equipmentId: Number($('#modalEquipment').value),
+    bookingDate: $('#modalDate').value,
+    startTime: $('#modalStart').value,
+    durationMinutes: Number($('#modalDuration').value),
+    purpose: $('#modalPurpose').value.trim(),
+    priority: $('#modalPriority').value
+  };
+  if (!payload.equipmentId || payload.bookingDate < today || !payload.purpose) {
+    $('#modalFormError').textContent = '请检查设备、日期和实验目的。';
+    return;
+  }
+  $('#modalFormError').textContent = '';
+  setButtonLoading(submitButton, '正在提交');
   try {
-    await createBooking({ equipmentId: Number($('#modalEquipment').value), bookingDate: $('#modalDate').value,
-      startTime: $('#modalStart').value, durationMinutes: Number($('#modalDuration').value),
-      purpose, priority: $('#modalPriority').value });
-    closeModal();
-    event.currentTarget.reset();
-  } catch (error) { showToast(error.message, true); }
+    await createBooking(payload);
+    $('#bookingDialog').close();
+    form.reset();
+    $('#modalDate').value = today;
+    $('#modalDuration').value = '90';
+    $('#modalPriority').value = '中';
+  } catch (error) {
+    $('#modalFormError').textContent = error.message;
+  } finally {
+    restoreButton(submitButton);
+  }
 });
-$('#bookingFilterButton').addEventListener('click', loadBookings);
-$('#bookingTableWrap').addEventListener('click', async (event) => {
+
+$('#bookingFilters').addEventListener('submit', (event) => {
+  event.preventDefault();
+  state.bookingPage = 1;
+  loadBookings();
+});
+
+$('#pagination').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-page]');
+  if (!button || button.disabled) return;
+  state.bookingPage += button.dataset.page === 'next' ? 1 : -1;
+  loadBookings();
+});
+
+$('#bookingTableWrap').addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
+  if (button && !button.disabled) handleBookingAction(button);
+});
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-retry]');
   if (!button) return;
-  const status = button.dataset.action === 'approve' ? '已通过' : '已驳回';
-  button.disabled = true;
-  try {
-    await api(`/api/bookings/${button.dataset.id}/status`, { method: 'PUT', body: JSON.stringify({ status, note: status === '已通过' ? '管理员已确认资源与安全条件' : '时段需要调整，请重新申请' }) });
-    showToast(status === '已通过' ? '预约已通过' : '预约已驳回');
-    await Promise.all([loadBookings(), loadDashboard()]);
-  } catch (error) { showToast(error.message, true); button.disabled = false; }
+  const actions = {
+    equipment: loadEquipment,
+    dashboard: loadDashboard,
+    bookings: loadBookings,
+    suggestions: () => {
+      if (state.suggestionQuery) loadSuggestions(state.suggestionQuery.values);
+    }
+  };
+  actions[button.dataset.retry]?.();
 });

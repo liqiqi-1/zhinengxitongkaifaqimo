@@ -2,6 +2,7 @@ package cn.chenyuanhang.labflow.controller;
 
 import cn.chenyuanhang.labflow.common.ApiResponse;
 import cn.chenyuanhang.labflow.entity.Booking;
+import cn.chenyuanhang.labflow.entity.BookingPage;
 import cn.chenyuanhang.labflow.service.AuthService;
 import cn.chenyuanhang.labflow.service.BookingService;
 import jakarta.servlet.http.HttpSession;
@@ -17,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -32,12 +32,13 @@ public class BookingController {
     }
 
     @GetMapping
-    public ApiResponse<List<Booking>> page(
+    public ApiResponse<BookingPage> page(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) LocalDate date,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(bookingService.page(status, date, page, size));
+        return ApiResponse.ok(bookingService.page(status, date, keyword, page, size));
     }
 
     @PostMapping

@@ -25,10 +25,26 @@ public interface BookingMapper {
             + " JOIN sys_user u ON u.id = b.applicant_id"
             + " WHERE (#{status} IS NULL OR b.status = #{status})"
             + " AND (#{date} IS NULL OR b.booking_date = #{date})"
+            + " AND (#{keyword} IS NULL OR e.name LIKE CONCAT('%', #{keyword}, '%')"
+            + " OR e.code LIKE CONCAT('%', #{keyword}, '%')"
+            + " OR u.display_name LIKE CONCAT('%', #{keyword}, '%')"
+            + " OR b.purpose LIKE CONCAT('%', #{keyword}, '%'))"
             + " ORDER BY b.booking_date DESC, b.start_time"
             + " LIMIT #{size} OFFSET #{offset}")
     List<Booking> findPage(@Param("status") String status, @Param("date") LocalDate date,
+                           @Param("keyword") String keyword,
                            @Param("size") int size, @Param("offset") int offset);
+
+    @Select("SELECT COUNT(*) FROM booking b JOIN equipment e ON e.id = b.equipment_id"
+            + " JOIN sys_user u ON u.id = b.applicant_id"
+            + " WHERE (#{status} IS NULL OR b.status = #{status})"
+            + " AND (#{date} IS NULL OR b.booking_date = #{date})"
+            + " AND (#{keyword} IS NULL OR e.name LIKE CONCAT('%', #{keyword}, '%')"
+            + " OR e.code LIKE CONCAT('%', #{keyword}, '%')"
+            + " OR u.display_name LIKE CONCAT('%', #{keyword}, '%')"
+            + " OR b.purpose LIKE CONCAT('%', #{keyword}, '%'))")
+    long countPage(@Param("status") String status, @Param("date") LocalDate date,
+                   @Param("keyword") String keyword);
 
     @Select("SELECT " + BOOKING_COLUMNS
             + " FROM booking b JOIN equipment e ON e.id = b.equipment_id"
