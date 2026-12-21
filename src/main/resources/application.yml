@@ -18,4 +18,4 @@ mybatis:
     default-enum-type-handler: org.apache.ibatis.type.EnumTypeHandler
 logging:
   level:
-    cn.chenyuanhang.labflow.mapper: info
+    cn.liqiqi.labflow.mapper: info

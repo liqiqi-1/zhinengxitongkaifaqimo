@@ -3,7 +3,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.3.5</version><relativePath/>
   </parent>
-  <groupId>cn.chenyuanhang</groupId><artifactId>labflow-smart-scheduler</artifactId><version>1.0.0</version>
+  <groupId>cn.liqiqi</groupId><artifactId>labflow-smart-scheduler</artifactId><version>1.0.0</version>
   <name>LabFlow 智能实验室排程台</name>
   <properties><java.version>17</java.version><mybatis-spring-boot.version>3.0.3</mybatis-spring-boot.version></properties>
   <dependencies>
