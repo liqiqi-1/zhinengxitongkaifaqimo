@@ -36,9 +36,10 @@ public class BookingController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) LocalDate date,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long equipmentId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(bookingService.page(status, date, keyword, page, size));
+        return ApiResponse.ok(bookingService.page(status, date, keyword, equipmentId, page, size));
     }
 
     @PostMapping

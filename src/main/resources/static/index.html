@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#edf1f5" />
+  <meta name="theme-color" content="#f4f5f2" />
   <title>LabFlow 实验室预约</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/styles.css" />
@@ -33,6 +33,7 @@
         <button class="nav-item active" type="button" data-page="overview">今日排程</button>
         <button class="nav-item" type="button" data-page="bookings">预约记录</button>
         <button class="nav-item" type="button" data-page="equipment">设备清单</button>
+        <button class="nav-item hidden" type="button" data-page="analytics" data-admin-only>治理分析</button>
       </nav>
       <div class="sidebar-user">
         <div class="user-copy"><strong id="userName"></strong><span id="userRole"></span></div>
@@ -55,6 +56,22 @@
 
       <section id="overviewPage" class="page-panel" aria-labelledby="pageTitle">
         <div id="dashboardError" class="inline-error hidden" role="alert"></div>
+        <section class="schedule-toolbar" aria-label="设备排程查询条件">
+          <div class="schedule-date-controls">
+            <span class="toolbar-label">排程日期</span>
+            <div class="date-presets" role="group" aria-label="快捷日期">
+              <button class="date-preset active" type="button" data-schedule-day="today" aria-pressed="true">今天</button>
+              <button class="date-preset" type="button" data-schedule-day="tomorrow" aria-pressed="false">明天</button>
+            </div>
+            <label class="visually-hidden" for="scheduleDate">选择排程日期</label>
+            <input id="scheduleDate" type="date" />
+          </div>
+          <label class="schedule-equipment-filter" for="scheduleEquipment">
+            <span class="toolbar-label">设备</span>
+            <select id="scheduleEquipment" aria-label="筛选设备"></select>
+          </label>
+          <p class="schedule-range-note">实时预约时段</p>
+        </section>
         <section class="summary-row" aria-label="今日数据">
           <div class="summary-item"><span>在册设备</span><strong id="metricEquipment">—</strong></div>
           <div class="summary-item"><span>今日有效预约</span><strong id="metricBookings">—</strong></div>
@@ -65,10 +82,10 @@
         <div class="overview-grid">
           <section class="section-panel" aria-labelledby="timelineTitle">
             <div class="section-heading">
-              <div><h2 id="timelineTitle">设备使用安排</h2><p id="scheduleDateHint"></p></div>
+              <div><h2 id="timelineTitle">设备时段安排</h2><p id="scheduleCountHint">按设备查看当天有效预约</p></div>
               <button class="text-button" type="button" data-go="bookings">查看预约记录</button>
             </div>
-            <div id="timeline" class="timeline" aria-live="polite"></div>
+            <div id="timeline" class="equipment-schedule" aria-live="polite"></div>
           </section>
           <section class="section-panel" aria-labelledby="pendingTitle">
             <div class="section-heading">
@@ -113,6 +130,7 @@
           <form id="bookingFilters" class="filter-bar">
             <label for="bookingSearch">预约内容<input id="bookingSearch" type="search" maxlength="100" placeholder="设备、申请人或实验目的" /></label>
             <label for="bookingDateFilter">日期<input id="bookingDateFilter" type="date" /></label>
+            <label for="bookingEquipmentFilter">设备<select id="bookingEquipmentFilter"><option value="">全部设备</option></select></label>
             <label for="bookingStatusFilter">状态
               <select id="bookingStatusFilter"><option value="">全部状态</option><option value="待审核">待审核</option><option value="已通过">已通过</option><option value="已驳回">已驳回</option><option value="冲突">冲突</option></select>
             </label>
@@ -133,6 +151,91 @@
           <div id="equipmentError" class="inline-error hidden" role="alert"></div>
           <div id="equipmentTableWrap" class="table-wrap"></div>
         </section>
+      </section>
+
+      <section id="analyticsPage" class="page-panel hidden" aria-labelledby="analyticsHeading">
+        <div id="analyticsError" class="inline-error hidden" role="alert"></div>
+        <section class="analytics-toolbar" aria-label="统计周期与报表操作">
+          <div class="analytics-period-wrap">
+            <span class="toolbar-label">统计周期</span>
+            <div class="date-presets analytics-period" role="group" aria-label="选择统计周期">
+              <button class="date-preset" type="button" data-analytics-days="7" aria-pressed="false">近 7 天</button>
+              <button class="date-preset" type="button" data-analytics-days="14" aria-pressed="false">近 14 天</button>
+              <button class="date-preset active" type="button" data-analytics-days="30" aria-pressed="true">近 30 天</button>
+            </div>
+          </div>
+          <div class="analytics-toolbar-actions">
+            <span id="analyticsUpdatedAt" class="analytics-updated" role="status"></span>
+            <button id="exportAnalyticsCsv" class="button button-secondary" type="button" disabled>导出统计 CSV</button>
+            <button id="exportAnalyticsReport" class="button button-primary" type="button" disabled>导出分析月报</button>
+          </div>
+        </section>
+
+        <section class="analytics-metrics" aria-label="预约治理指标">
+          <article class="analytics-metric">
+            <span>预约申请总量</span>
+            <strong id="analyticsTotalApplications">—</strong>
+            <small id="analyticsTotalNote">统计周期内的全部申请</small>
+          </article>
+          <article class="analytics-metric">
+            <span>审批通过率</span>
+            <strong id="analyticsApprovalRate">—</strong>
+            <small id="analyticsApprovalNote">按已处理申请计算</small>
+          </article>
+          <article class="analytics-metric">
+            <span>排程中预约</span>
+            <strong id="analyticsActiveBookings">—</strong>
+            <small id="analyticsActiveNote">待审核与已通过</small>
+          </article>
+          <article class="analytics-metric analytics-metric-warning">
+            <span>冲突记录</span>
+            <strong id="analyticsConflicts">—</strong>
+            <small id="analyticsConflictNote">统计周期内标记为冲突的申请</small>
+          </article>
+        </section>
+
+        <div class="analytics-chart-grid">
+          <section class="section-panel analytics-chart-panel" aria-labelledby="analyticsTrendHeading">
+            <div class="section-heading">
+              <div>
+                <h2 id="analyticsTrendHeading">预约量与冲突趋势</h2>
+                <p id="analyticsTrendCaption">有效预约与冲突申请按日期统计</p>
+              </div>
+            </div>
+            <div id="analyticsTrendChart" class="analytics-chart-content" aria-live="polite"></div>
+          </section>
+          <section class="section-panel analytics-chart-panel" aria-labelledby="analyticsEquipmentHeading">
+            <div class="section-heading">
+              <div>
+                <h2 id="analyticsEquipmentHeading">设备预约排行</h2>
+                <p>按排程中预约次数排序，显示预约时长</p>
+              </div>
+            </div>
+            <div id="analyticsEquipmentChart" class="analytics-chart-content" aria-live="polite"></div>
+          </section>
+        </div>
+
+        <div class="analytics-detail-grid">
+          <section class="section-panel" aria-labelledby="analyticsTableHeading">
+            <div class="section-heading">
+              <div>
+                <h2 id="analyticsTableHeading">设备预约明细</h2>
+                <p id="analyticsTableCaption">排程中预约按设备汇总</p>
+              </div>
+            </div>
+            <div id="analyticsTableWrap" class="table-wrap" aria-live="polite"></div>
+          </section>
+          <section class="section-panel analytics-report" aria-labelledby="analyticsReportHeading">
+            <div class="section-heading">
+              <div>
+                <h2 id="analyticsReportHeading">预约治理月报</h2>
+                <p>摘要依据当前统计周期生成</p>
+              </div>
+            </div>
+            <div id="analyticsReportPreview" class="analytics-report-preview" aria-live="polite"></div>
+          </section>
+        </div>
+        <p class="analytics-data-note">统计来源为预约和设备记录。当前系统未记录签到与实际使用事件，因此报表不推算履约率。</p>
       </section>
     </main>
   </div>

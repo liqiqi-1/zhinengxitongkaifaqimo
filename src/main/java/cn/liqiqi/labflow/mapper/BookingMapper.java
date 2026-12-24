@@ -1,6 +1,9 @@
 package cn.liqiqi.labflow.mapper;
 
 import cn.liqiqi.labflow.entity.Booking;
+import cn.liqiqi.labflow.entity.BookingAnalyticsTotals;
+import cn.liqiqi.labflow.entity.DailyBookingMetric;
+import cn.liqiqi.labflow.entity.EquipmentBookingMetric;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -25,6 +28,7 @@ public interface BookingMapper {
             + " JOIN sys_user u ON u.id = b.applicant_id"
             + " WHERE (#{status} IS NULL OR b.status = #{status})"
             + " AND (#{date} IS NULL OR b.booking_date = #{date})"
+            + " AND (#{equipmentId} IS NULL OR b.equipment_id = #{equipmentId})"
             + " AND (#{keyword} IS NULL OR e.name LIKE CONCAT('%', #{keyword}, '%')"
             + " OR e.code LIKE CONCAT('%', #{keyword}, '%')"
             + " OR u.display_name LIKE CONCAT('%', #{keyword}, '%')"
@@ -32,19 +36,48 @@ public interface BookingMapper {
             + " ORDER BY b.booking_date DESC, b.start_time"
             + " LIMIT #{size} OFFSET #{offset}")
     List<Booking> findPage(@Param("status") String status, @Param("date") LocalDate date,
-                           @Param("keyword") String keyword,
+                           @Param("equipmentId") Long equipmentId, @Param("keyword") String keyword,
                            @Param("size") int size, @Param("offset") int offset);
 
     @Select("SELECT COUNT(*) FROM booking b JOIN equipment e ON e.id = b.equipment_id"
             + " JOIN sys_user u ON u.id = b.applicant_id"
             + " WHERE (#{status} IS NULL OR b.status = #{status})"
             + " AND (#{date} IS NULL OR b.booking_date = #{date})"
+            + " AND (#{equipmentId} IS NULL OR b.equipment_id = #{equipmentId})"
             + " AND (#{keyword} IS NULL OR e.name LIKE CONCAT('%', #{keyword}, '%')"
             + " OR e.code LIKE CONCAT('%', #{keyword}, '%')"
             + " OR u.display_name LIKE CONCAT('%', #{keyword}, '%')"
             + " OR b.purpose LIKE CONCAT('%', #{keyword}, '%'))")
     long countPage(@Param("status") String status, @Param("date") LocalDate date,
-                   @Param("keyword") String keyword);
+                   @Param("equipmentId") Long equipmentId, @Param("keyword") String keyword);
+
+    @Select("SELECT COUNT(*) AS total_applications, "
+            + "COALESCE(SUM(CASE WHEN status = '待审核' THEN 1 ELSE 0 END), 0) AS pending_bookings, "
+            + "COALESCE(SUM(CASE WHEN status = '已通过' THEN 1 ELSE 0 END), 0) AS approved_bookings, "
+            + "COALESCE(SUM(CASE WHEN status = '已驳回' THEN 1 ELSE 0 END), 0) AS rejected_bookings, "
+            + "COALESCE(SUM(CASE WHEN status = '冲突' THEN 1 ELSE 0 END), 0) AS conflict_bookings "
+            + "FROM booking WHERE booking_date BETWEEN #{startDate} AND #{endDate}")
+    BookingAnalyticsTotals findAnalyticsTotals(@Param("startDate") LocalDate startDate,
+                                               @Param("endDate") LocalDate endDate);
+
+    @Select("SELECT booking_date AS booking_date, "
+            + "SUM(CASE WHEN status IN ('待审核', '已通过') THEN 1 ELSE 0 END) AS scheduled_bookings, "
+            + "SUM(CASE WHEN status = '冲突' THEN 1 ELSE 0 END) AS conflicts "
+            + "FROM booking WHERE booking_date BETWEEN #{startDate} AND #{endDate} "
+            + "GROUP BY booking_date ORDER BY booking_date")
+    List<DailyBookingMetric> findDailyAnalytics(@Param("startDate") LocalDate startDate,
+                                                @Param("endDate") LocalDate endDate);
+
+    @Select("SELECT e.id AS equipment_id, e.name AS equipment_name, e.code AS equipment_code, "
+            + "e.location AS location, COUNT(b.id) AS booking_count, "
+            + "COALESCE(SUM(b.duration_minutes), 0) AS booked_minutes "
+            + "FROM equipment e LEFT JOIN booking b ON b.equipment_id = e.id "
+            + "AND b.booking_date BETWEEN #{startDate} AND #{endDate} "
+            + "AND b.status IN ('待审核', '已通过') "
+            + "GROUP BY e.id, e.name, e.code, e.location "
+            + "ORDER BY booking_count DESC, booked_minutes DESC, e.name ASC LIMIT 8")
+    List<EquipmentBookingMetric> findEquipmentAnalytics(@Param("startDate") LocalDate startDate,
+                                                        @Param("endDate") LocalDate endDate);
 
     @Select("SELECT " + BOOKING_COLUMNS
             + " FROM booking b JOIN equipment e ON e.id = b.equipment_id"

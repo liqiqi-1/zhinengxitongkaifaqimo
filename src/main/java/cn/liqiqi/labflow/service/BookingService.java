@@ -31,15 +31,18 @@ public class BookingService {
         this.scheduleService = scheduleService;
     }
 
-    public BookingPage page(String status, LocalDate date, String keyword, int page, int size) {
+    public BookingPage page(String status, LocalDate date, String keyword,
+                            Long equipmentId, int page, int size) {
         String normalizedKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
         String normalizedStatus = status == null || status.isBlank() ? null : status;
+        Long normalizedEquipmentId = equipmentId == null || equipmentId <= 0 ? null : equipmentId;
         int pageSize = Math.min(Math.max(size, 1), 50);
         int pageNumber = Math.max(page, 1);
         long requestedOffset = (long) (pageNumber - 1) * pageSize;
         int offset = (int) Math.min(requestedOffset, Integer.MAX_VALUE);
-        return new BookingPage(bookingMapper.findPage(normalizedStatus, date, normalizedKeyword, pageSize, offset),
-                bookingMapper.countPage(normalizedStatus, date, normalizedKeyword), pageNumber, pageSize);
+        return new BookingPage(bookingMapper.findPage(normalizedStatus, date, normalizedEquipmentId,
+                normalizedKeyword, pageSize, offset), bookingMapper.countPage(normalizedStatus, date,
+                normalizedEquipmentId, normalizedKeyword), pageNumber, pageSize);
     }
 
     @Transactional

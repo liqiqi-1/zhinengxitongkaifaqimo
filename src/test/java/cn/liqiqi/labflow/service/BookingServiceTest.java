@@ -15,11 +15,13 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class BookingServiceTest {
     private final List<Booking> existingBookings = new ArrayList<>();
     private int insertedBookings;
+    private Object[] pageArguments;
     private Equipment equipment;
     private BookingService bookingService;
 
@@ -27,6 +29,7 @@ class BookingServiceTest {
     void setUp() {
         existingBookings.clear();
         insertedBookings = 0;
+        pageArguments = null;
 
         equipment = new Equipment();
         equipment.setId(1L);
@@ -49,8 +52,13 @@ class BookingServiceTest {
                         yield 1;
                     }
                     case "updatePendingStatus", "deletePending" -> 1;
-                    case "findPage", "findNextByDate", "findPending" -> List.of();
+                    case "findPage" -> {
+                        pageArguments = arguments.clone();
+                        yield List.of();
+                    }
+                    case "findNextByDate", "findPending" -> List.of();
                     case "countByDate", "countPending", "countConflicts" -> 0;
+                    case "countPage" -> 23L;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
 
@@ -102,6 +110,29 @@ class BookingServiceTest {
     void rejectsUnsupportedApprovalStates() {
         assertThrows(IllegalArgumentException.class,
                 () -> bookingService.updateStatus(10L, "等待中", ""));
+    }
+
+    @Test
+    void pagesScheduleRecordsByEquipmentAndTrimsTheSearchTerm() {
+        LocalDate date = LocalDate.now().plusDays(1);
+
+        var result = bookingService.page(null, date, "  冷冻离心机  ", 1L, 2, 10);
+
+        assertEquals(23, result.total());
+        assertEquals(2, result.page());
+        assertEquals("冷冻离心机", pageArguments[3]);
+        assertEquals(1L, pageArguments[2]);
+        assertEquals(10, pageArguments[4]);
+        assertEquals(10, pageArguments[5]);
+    }
+
+    @Test
+    void ignoresANonPositiveEquipmentFilter() {
+        bookingService.page(" ", null, " ", 0L, 1, 10);
+
+        assertNull(pageArguments[0]);
+        assertNull(pageArguments[2]);
+        assertNull(pageArguments[3]);
     }
 
     private Booking booking(LocalDate date, LocalTime startTime, int duration) {

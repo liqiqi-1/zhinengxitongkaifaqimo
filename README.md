@@ -37,6 +37,7 @@ LabFlow 面向高校共享实验室，把设备预约、资源状态、冲突检
 
 - `POST /api/auth/login` 登录
 - `GET /api/dashboard?date=yyyy-MM-dd` 概览
+- `GET /api/dashboard/analytics?days=7|14|30` 管理员预约治理统计
 - `GET /api/equipment` 设备列表
 - `GET /api/bookings?keyword=&status=&date=&page=&size=` 按条件搜索分页预约记录，返回记录、总数、当前页和分页大小
 - `POST /api/bookings` 提交预约
